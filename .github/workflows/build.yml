@@ -56,7 +56,7 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - name: Build APK
         run: |
-          ./native/prepare.sh ${{ matrix.app }} android
+          bash ./native/prepare.sh ${{ matrix.app }} android
           cd build/${{ matrix.app }}-android
           npm install @capacitor/core@7 @capacitor/android@7 @capacitor/app@7
           npm install -D @capacitor/cli@7
@@ -82,7 +82,7 @@ jobs:
       - name: Build EXE
         shell: bash
         run: |
-          ./native/prepare.sh ${{ matrix.app }} windows
+          bash ./native/prepare.sh ${{ matrix.app }} windows
           cd build/${{ matrix.app }}-windows
           npm install -D electron@37 electron-builder@26
           npx electron-builder --win --publish never
