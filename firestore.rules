@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function myShop(shopId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && me().shopId == shopId && me().active == true;
+    }
+
+    // developer की सूची: सिर्फ Firebase Console से हाथ से जोड़ें
+    match /admins/{uid} { allow get: if signedIn() && request.auth.uid == uid; allow write: if false; }
+
+    // login से पहले सिर्फ एक ID देख सकते हैं, पूरी सूची नहीं
+    match /logins/{loginId} { allow get: if true; allow list: if isAdmin(); allow write: if isAdmin(); }
+
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list, write: if isAdmin();
+    }
+
+    match /shops/{shopId} {
+      allow get: if isAdmin() || myShop(shopId);
+      allow list, write: if isAdmin();
+
+      // हर दुकान का डाटा सिर्फ वही दुकान पढ़/लिख सकती है
+      match /clients/{id} { allow read, write: if myShop(shopId); }
+      match /photos/{id}  { allow read, write: if myShop(shopId); }
+      match /loans/{id}   { allow read, write: if myShop(shopId); }
+      match /khata/{key}  { allow get, create, delete: if myShop(shopId); }
+    }
+  }
+}

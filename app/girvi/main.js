@@ -1,0 +1,280 @@
+import { api, DEMO, newId } from '../shared/data.js';
+import { t, toggleLang, langButton } from '../shared/i18n.js';
+import { esc, money, dmy, $, field, toast, dialog, busy, fail, compress } from '../shared/ui.js';
+import { compute, today } from '../shared/calc.js';
+import { printDoc, shareDoc } from '../shared/receipt.js';
+
+const root = document.getElementById('app');
+let session = null, clients = [], loans = [], view = { page: 'home' }, query = '';
+
+const client = () => clients.find(c => c.id === view.id);
+const loanById = id => loans.find(l => l.id === id);
+const loansOf = id => loans.filter(l => l.clientId === id).sort((a, b) => b.date.localeCompare(a.date));
+const go = (page, id, loanId) => { history.pushState({ page, id, loanId }, ''); view = { page, id, loanId }; render(); scrollTo(0, 0); };
+addEventListener('popstate', e => { view = e.state || { page: 'home' }; render(); });
+
+const shell = (body, back) => {
+  root.innerHTML = `<header class="top">${back ? `<button class="ghost" data-act="back">${t('back')}</button>` : ''}
+    <h1>${esc(session.shopName)}</h1>${langButton()}${back ? '' : `<button class="ghost" data-act="logout">${t('logout')}</button>`}</header><main>${body}</main>`;
+};
+
+function render() {
+  if (!session) return renderLogin();
+  if (view.page === 'home') return renderHome();
+  if (view.page === 'clientForm') return renderClientForm();
+  if (!client()) { view = { page: 'home' }; return renderHome(); }
+  if (view.page === 'client') return renderClient();
+  if (view.page === 'loanForm') return renderLoanForm();
+  if (view.page === 'ledger' && loanById(view.loanId)) return renderLedger();
+  view = { page: 'home' }; renderHome();
+}
+
+function renderLogin() {
+  root.innerHTML = `<main><form class="card login"><div class="row"><h2 class="grow">${t('app')}</h2>${langButton()}</div>
+    ${DEMO ? `<p class="demo">${t('demoShop')}</p>` : ''}
+    ${field('loginId', t('loginId'), 'required autocapitalize="none" autocomplete="username"')}
+    ${field('password', t('password'), 'type="password" required autocomplete="current-password"')}
+    <div class="row end"><button>${t('login')}</button></div></form></main>`;
+  $('form').onsubmit = e => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    busy(e.submitter, async () => { session = await api.login(f.loginId, f.password); await start(); });
+  };
+}
+
+async function start() {
+  ({ clients, loans } = await api.load());
+  view = { page: 'home' }; query = ''; history.replaceState(view, ''); render();
+}
+
+function renderHome() {
+  const sums = loans.map(l => compute(l));
+  const total = k => sums.reduce((a, s) => a + s[k], 0);
+  shell(`<div class="stats">
+      <div class="stat"><small>${t('totalClients')}</small><b>${clients.length}</b></div>
+      <div class="stat"><small>${t('totalLoan')}</small><b>${money(total('principal'))}</b></div>
+      <div class="stat"><small>${t('totalInterest')}</small><b>${money(total('interest'))}</b></div>
+    </div>
+    <div class="card row"><span class="grow">${t('totalDue')}: <b>${money(total('total'))}</b></span><span>${t('interestGot')}: <b>${money(total('interestPaid'))}</b></span></div>
+    <div class="row"><input class="grow" type="search" id="q" placeholder="${t('search')}" aria-label="${t('search')}" value="${esc(query)}">
+    <button data-act="addClient">${t('addClient')}</button></div><div id="list" style="margin-top:12px"></div>`);
+  const draw = () => {
+    const q = query.trim().toLowerCase();
+    const found = clients.filter(c => !q || [c.name, c.mobile, c.khata].some(v => v.toLowerCase().includes(q)))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    $('#list').innerHTML = found.slice(0, 200).map(c => {
+      const due = loansOf(c.id).reduce((a, l) => a + compute(l).total, 0);
+      return `<button class="client" data-act="client" data-id="${esc(c.id)}"><span class="grow"><b>${esc(c.name)}</b><br>
+        ${t('khata')}: ${esc(c.khata)} · 📱 ${esc(c.mobile)}</span><b>${money(due)}</b></button>`;
+    }).join('') || `<p>${t('noClients')}</p>`;
+  };
+  $('#q').oninput = e => { query = e.target.value; draw(); };
+  draw();
+}
+
+const ID_TYPES = ['Aadhaar', 'PAN', 'Voter ID', 'Driving Licence', 'Ration Card', 'Passport', 'Other'];
+
+function renderClientForm() {
+  const c = view.id ? client() : null;
+  shell(`<form class="card" id="cf"><h3>${t(c ? 'editClient' : 'addClient')}</h3><div class="grid2">
+    ${field('name', t('name'), 'required maxlength="60"', c?.name)}
+    ${field('mobile', t('mobile'), 'required inputmode="numeric" maxlength="10"', c?.mobile)}
+    ${field('khata', t('khata'), `required maxlength="20" ${c ? 'readonly' : ''}`, c?.khata)}
+    <label>${t('idType')}<select name="idType">${ID_TYPES.map(x => `<option ${c?.idType === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+    ${field('idNo', t('idNo'), 'maxlength="30"', c?.idNo)}
+    </div><label>${t('address')}<textarea name="address" rows="2" maxlength="200" required>${esc(c?.address)}</textarea></label>
+    <div class="grid2"><label>${t('photo')}<input type="file" name="photo" accept="image/*"></label>
+    <label>${t('idPhoto')}<input type="file" name="idPhoto" accept="image/*"></label></div>
+    <div class="row end"><button>${t('save')}</button></div></form>`, true);
+  $('#cf').onsubmit = e => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    busy(e.submitter, async () => {
+      const data = Object.fromEntries(['name', 'mobile', 'khata', 'idType', 'idNo', 'address'].map(k => [k, f.get(k).trim()]));
+      if (!/^\d{10}$/.test(data.mobile)) return toast(t('badMobile'));
+      const photos = {};
+      if (f.get('photo').size) photos.photo = await compress(f.get('photo'), 20, 320);
+      if (f.get('idPhoto').size) photos.idPhoto = await compress(f.get('idPhoto'), 60, 900);
+      if (c) { await api.updateClient(c.id, data, photos); Object.assign(c, data); history.back(); }
+      else {
+        const made = await api.addClient(data, photos); clients.push(made);
+        view = { page: 'client', id: made.id }; history.replaceState(view, ''); render();
+      }
+    });
+  };
+}
+
+function clientReceipt(c, list) {
+  const calcs = list.map(l => [l, compute(l)]);
+  return {
+    shop: session.shopName, title: `${t('statement')} — ${dmy(today())}`,
+    info: [[t('name'), c.name], [t('mobile'), c.mobile], [t('address'), c.address], [t('khata'), c.khata], [t('idProof'), `${c.idType} ${c.idNo}`]],
+    tables: [
+      { title: t('loan'), head: [t('date'), t('khata'), t('amount'), t('rate'), t('balance')],
+        rows: calcs.map(([l, s]) => [dmy(l.date), l.khata, money(l.amount), l.rate + '%', money(s.total)]) },
+      { title: t('items'), head: [t('itemName'), t('tag'), t('weight'), t('value'), t('status')],
+        rows: list.flatMap(l => l.items.map(i => [i.name, i.tag, i.weight, money(i.value), i.releasedOn ? `${t('released')} ${dmy(i.releasedOn)}` : t('held')])) },
+    ],
+    totals: [[t('principal'), money(calcs.reduce((a, [, s]) => a + s.principal, 0))],
+      [t('interest'), money(calcs.reduce((a, [, s]) => a + s.interest, 0))],
+      [t('toDate'), money(calcs.reduce((a, [, s]) => a + s.total, 0))]],
+  };
+}
+
+const itemRows = l => l.items.map(i => `<div class="row" style="margin:6px 0"><span class="grow"><b>${esc(i.name)}</b> · ${esc(i.weight)} g · ${money(i.value)}${i.tag ? ' · ' + esc(i.tag) : ''}</span>
+  ${i.releasedOn ? `<span class="badge ok">${t('released')} ${dmy(i.releasedOn)}</span><button class="ghost" data-act="unrelease" data-loan="${l.id}" data-item="${i.id}">${t('undo')}</button>`
+    : `<button class="ghost" data-act="release" data-loan="${l.id}" data-item="${i.id}">${t('release')}</button>`}</div>`).join('');
+
+function renderClient() {
+  const c = client(), list = loansOf(c.id);
+  shell(`<div class="card row"><img class="avatar" id="ph" alt=""><div class="grow"><h2 style="margin:0">${esc(c.name)}</h2>
+      📱 <a href="tel:${esc(c.mobile)}">${esc(c.mobile)}</a><br>${t('khata')}: <b>${esc(c.khata)}</b><br>${esc(c.address)}<br>${esc(c.idType)} ${esc(c.idNo)}
+      <div id="idp"></div></div><button class="ghost" data-act="editClient">${t('editClient')}</button></div>
+    <div class="row" style="margin-bottom:12px"><button data-act="newLoan">${t('newLoan')}</button>
+      ${list.length ? `<button class="alt" data-act="printClient">${t('print')}</button><button class="alt" data-act="shareClient">${t('share')}</button>`
+        : `<button class="ghost danger" data-act="deleteClient">${t('delete')}</button>`}</div>
+    <h3>${t('oldLoans')}</h3>${list.map(l => {
+      const s = compute(l);
+      return `<div class="card"><div class="row"><b class="grow">${t('loan')} ${money(l.amount)} · ${dmy(l.date)} · ${esc(l.rate)}%</b>
+        <span class="badge ${s.closed ? 'ok' : ''}">${t(s.closed ? 'closed' : 'open')}</span></div>
+        <div class="nums"><div><small>${t('principal')}</small><b>${money(s.principal)}</b></div><div><small>${t('interest')}</small><b>${money(s.interest)}</b></div><div><small>${t('balance')}</small><b>${money(s.total)}</b></div></div>
+        ${itemRows(l)}<div class="row" style="margin-top:8px">${s.closed ? '' : `<button data-act="pay" data-loan="${l.id}">${t('addPayment')}</button>`}
+        <button class="alt" data-act="ledger" data-loan="${l.id}">${t('ledger')}</button></div></div>`;
+    }).join('') || `<p>${t('noLoans')}</p>`}`, true);
+  api.getPhotos(c.id).then(p => {
+    if (view.page !== 'client' || view.id !== c.id || !p) return;
+    if (p.photo) $('#ph').src = p.photo;
+    if (p.idPhoto) { $('#idp').innerHTML = `<details><summary>${t('idPhoto')}</summary><img style="max-width:100%" alt="ID"></details>`; $('#idp img').src = p.idPhoto; }
+  }).catch(fail);
+}
+
+const itemForm = () => `<div class="item-form"><div class="grid2">
+  ${field('iname', t('itemName'), 'required maxlength="50"')}${field('iweight', t('weight'), 'required type="number" step="0.001" min="0"')}
+  ${field('ivalue', t('value'), 'required type="number" min="0"')}${field('itag', t('tag'), 'maxlength="30"')}</div></div>`;
+
+function renderLoanForm() {
+  const c = client();
+  shell(`<form class="card" id="lf"><h3>${t('newLoan')} — ${esc(c.name)}</h3><h4>${t('items')}</h4><div id="items">${itemForm()}</div>
+    <button type="button" class="ghost" id="more">${t('addItem')}</button><div class="grid2">
+    ${field('khata', t('khata'), 'required maxlength="20"', c.khata)}${field('amount', t('amount'), 'required type="number" min="1" step="0.01"')}
+    ${field('date', t('date'), `required type="date" max="${today()}"`, today())}${field('rate', t('rate'), 'required type="number" min="0" max="20" step="0.01"', '2')}
+    </div><div class="row end"><button>${t('save')}</button></div></form>`, true);
+  $('#more').onclick = () => $('#items').insertAdjacentHTML('beforeend', itemForm());
+  $('#lf').onsubmit = e => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const names = f.getAll('iname');
+    const items = names.map((n, k) => ({ id: newId(), name: n.trim(), weight: Number(f.getAll('iweight')[k]), value: Number(f.getAll('ivalue')[k]), tag: f.getAll('itag')[k].trim(), releasedOn: null }));
+    const amount = Number(f.get('amount'));
+    if (f.get('date') > today()) return toast(t('badDate'));
+    const value = items.reduce((a, i) => a + i.value, 0);
+    if (value && amount > value && !confirm(t('overValue'))) return;
+    busy(e.submitter, async () => {
+      loans.push(await api.addLoan({ clientId: c.id, khata: f.get('khata').trim(), amount, date: f.get('date'), rate: Number(f.get('rate')), items, payments: [] }));
+      history.back();
+    });
+  };
+}
+
+function ledgerRows(l) {
+  const s = compute(l);
+  const rows = [...s.rows];
+  for (const i of l.items) if (i.releasedOn) {
+    const at = compute(l, i.releasedOn);
+    rows.push({ date: i.releasedOn, type: 'item', name: i.name, principal: at.principal, interest: at.interest, balance: at.total });
+  }
+  rows.sort((a, b) => a.date.localeCompare(b.date));
+  rows.push({ date: today(), type: 'now', principal: s.principal, interest: s.interest, balance: s.total });
+  return rows;
+}
+const label = r => r.type === 'loan' ? `${t('loanGiven')} ${money(r.amount)}`
+  : r.type === 'payment' ? `${t('payment')} ${money(r.amount)} (${t('toInterest')} ${money(r.toInterest)}, ${t('toPrincipal')} ${money(r.toPrincipal)})${r.note ? ' — ' + r.note : ''}`
+  : r.type === 'compound' ? `${t('compound')}: ${money(r.amount)}`
+  : r.type === 'item' ? `${t('itemReturned')}: ${r.name}` : t('toDate');
+
+function ledgerReceipt(c, l) {
+  const base = clientReceipt(c, [l]);
+  base.tables.push({ title: t('ledger'), head: [t('date'), t('entry'), t('principal'), t('interest'), t('balance')],
+    rows: ledgerRows(l).map(r => [dmy(r.date), label(r), money(r.principal), money(r.interest), money(r.balance)]) });
+  return base;
+}
+
+function renderLedger() {
+  const c = client(), l = loanById(view.loanId), s = compute(l);
+  shell(`<div class="row" style="margin-bottom:12px"><h3 class="grow" style="margin:0">${t('ledger')} — ${esc(c.name)}</h3>
+    <button class="alt" data-act="printLedger">${t('print')}</button><button class="alt" data-act="shareLedger">${t('share')}</button></div>
+    <div class="card scroll"><table><thead><tr>${['date', 'entry', 'principal', 'interest', 'balance'].map(k => `<th>${t(k)}</th>`).join('')}</tr></thead><tbody>
+    ${ledgerRows(l).map(r => `<tr><td style="white-space:nowrap">${dmy(r.date)}</td><td style="min-width:180px">${esc(label(r))}
+      ${r.type === 'payment' ? `<br><button class="ghost danger" data-act="deletePayment" data-loan="${l.id}" data-pay="${r.id}">${t('delete')}</button>` : ''}</td>
+      <td>${money(r.principal)}</td><td>${money(r.interest)}</td><td><b>${money(r.balance)}</b></td></tr>`).join('')}</tbody></table></div>
+    <div class="row">${s.closed ? `<span class="badge ok">${t('closed')}</span>` : `<button data-act="pay" data-loan="${l.id}">${t('addPayment')}</button>`}
+      ${l.payments.length || l.items.some(i => i.releasedOn) ? '' : `<button class="ghost danger" data-act="deleteLoan" data-loan="${l.id}">${t('delete')} ${t('loan')}</button>`}</div>`, true);
+}
+
+async function change(id, fn) {
+  const next = await api.updateLoan(id, fn);
+  loans[loans.findIndex(l => l.id === id)] = next;
+  render();
+}
+
+function payDialog(l) {
+  const last = l.payments.reduce((a, p) => p.date > a ? p.date : a, l.date);
+  const d = dialog(`<h3>${t('addPayment')}</h3>
+    ${field('date', t('date'), `required type="date" min="${last}" max="${today()}"`, today())}
+    <p>${t('dueOn')}: <b id="due"></b> <button type="button" class="ghost" id="full">${t('fullPay')}</button></p>
+    ${field('amount', t('payAmount'), 'required type="number" min="0.01" step="0.01"')}${field('note', t('note'), 'maxlength="80"')}`,
+    async f => {
+      if (f.date < last || f.date > today()) { toast(t('badDate')); return false; }
+      const pay = { id: newId(), date: f.date, amount: Number(f.amount), note: f.note.trim() };
+      if (compute({ ...l, payments: [...l.payments, pay] }, f.date).excess > 0) { toast(t('tooMuch')); return false; }
+      await change(l.id, cur => {
+        const next = { ...cur, payments: [...cur.payments, pay] };
+        if (compute(next).excess > 0) throw Object.assign(new Error(), { code: 'tooMuch' });
+        return next;
+      });
+    });
+  const due = () => compute(l, $('[name=date]', d).value || today()).total;
+  const show = () => { $('#due', d).textContent = money(due()); };
+  $('[name=date]', d).oninput = show;
+  $('#full', d).onclick = () => { $('[name=amount]', d).value = due().toFixed(2); };
+  show();
+}
+
+function releaseDialog(l, itemId) {
+  const item = l.items.find(i => i.id === itemId);
+  dialog(`<h3>${t('release')}: ${esc(item.name)}</h3>${field('date', t('date'), `required type="date" min="${l.date}" max="${today()}"`, today())}`,
+    async f => {
+      if (f.date < l.date || f.date > today()) { toast(t('badDate')); return false; }
+      if (compute(l, f.date).total > 0 && !confirm(t('releaseDue'))) return false;
+      await change(l.id, cur => ({ ...cur, items: cur.items.map(i => i.id === itemId ? { ...i, releasedOn: f.date } : i) }));
+    });
+}
+
+root.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const { act, id, loan, item, pay } = b.dataset, l = loan && loanById(loan);
+  const acts = {
+    lang: () => { toggleLang(); render(); },
+    logout: () => busy(b, async () => { await api.logout(); session = null; clients = []; loans = []; view = { page: 'home' }; render(); }),
+    back: () => history.back(),
+    addClient: () => go('clientForm'),
+    client: () => go('client', id),
+    editClient: () => go('clientForm', view.id),
+    newLoan: () => go('loanForm', view.id),
+    ledger: () => go('ledger', view.id, loan),
+    pay: () => payDialog(l),
+    release: () => releaseDialog(l, item),
+    unrelease: () => confirm(t('undo') + '?') && busy(b, () => change(loan, cur => ({ ...cur, items: cur.items.map(i => i.id === item ? { ...i, releasedOn: null } : i) }))),
+    deletePayment: () => confirm(t('confirmDelete')) && busy(b, () => change(loan, cur => ({ ...cur, payments: cur.payments.filter(p => p.id !== pay) }))),
+    deleteLoan: () => confirm(t('confirmDelete')) && busy(b, async () => { await api.deleteLoan(loan); loans = loans.filter(x => x.id !== loan); history.back(); }),
+    deleteClient: () => confirm(t('confirmDelete')) && busy(b, async () => { const c = client(); await api.deleteClient(c); clients = clients.filter(x => x !== c); history.back(); }),
+    printClient: () => printDoc(clientReceipt(client(), loansOf(view.id))),
+    shareClient: () => busy(b, () => shareDoc(clientReceipt(client(), loansOf(view.id)))),
+    printLedger: () => printDoc(ledgerReceipt(client(), loanById(view.loanId))),
+    shareLedger: () => busy(b, () => shareDoc(ledgerReceipt(client(), loanById(view.loanId)))),
+  };
+  acts[act]?.();
+});
+
+try { session = await api.restore(); if (session) await start(); else render(); }
+catch (e) { fail(e); render(); }

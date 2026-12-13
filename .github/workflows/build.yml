@@ -1,0 +1,79 @@
+name: Build apps
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --test tests/calc.test.mjs
+
+  web:
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: app }
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { app: [girvi, developer] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Build APK
+        run: |
+          ./native/prepare.sh ${{ matrix.app }} android
+          cd build/${{ matrix.app }}-android
+          npm install @capacitor/core@7 @capacitor/android@7 @capacitor/app@7
+          npm install -D @capacitor/cli@7
+          npx cap add android
+          npx cap sync android
+          ID=$(node -p "require('./capacitor.config.json').appId")
+          sed "s/APP_ID/$ID/" ../../native/android/MainActivity.java > android/app/src/main/java/${ID//.//}/MainActivity.java
+          cd android && ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/${{ matrix.app }}.apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.app }}-apk", path: "${{ matrix.app }}.apk" }
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix: { app: [girvi, developer] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Build EXE
+        shell: bash
+        run: |
+          ./native/prepare.sh ${{ matrix.app }} windows
+          cd build/${{ matrix.app }}-windows
+          npm install -D electron@37 electron-builder@26
+          npx electron-builder --win --publish never
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.app }}-windows", path: "build/${{ matrix.app }}-windows/dist/${{ matrix.app }}.exe" }
