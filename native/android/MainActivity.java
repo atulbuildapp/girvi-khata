@@ -127,12 +127,12 @@ public class MainActivity extends BridgeActivity {
         pendingInstallUri = null;
     }
 
-    @Override protected void onResume() {
+    @Override public void onResume() {
         super.onResume();
         if (pendingInstallUri != null) openInstallerIfAllowed();
     }
 
-    @Override protected void onDestroy() {
+    @Override public void onDestroy() {
         if (downloadReceiver != null) {
             try { unregisterReceiver(downloadReceiver); } catch (Exception ignored) {}
         }
