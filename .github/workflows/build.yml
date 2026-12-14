@@ -201,4 +201,12 @@ jobs:
           tag_name: v1.0.${{ github.run_number }}
           name: Girvi App Update v1.0.${{ github.run_number }}
           generate_release_notes: true
-          files: release/**/*
+          files: |
+            release/girvi-apk/**/*.apk
+            release/developer-apk/**/*.apk
+            release/girvi-windows/dist/*.exe
+            release/girvi-windows/dist/*.yml
+            release/girvi-windows/dist/*.blockmap
+            release/developer-windows/dist/*.exe
+            release/developer-windows/dist/*.yml
+            release/developer-windows/dist/*.blockmap
