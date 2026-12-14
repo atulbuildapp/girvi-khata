@@ -1,8 +1,11 @@
-// Firebase Console → Project settings → Your apps → Web app का config यहाँ paste करें।
-// खाली रहने पर app "डेमो मोड" में चलता है (डाटा सिर्फ इसी browser में)।
+// Firebase configuration
+// Existing Firebase project: girvi-app-e7b9e
+
 export const firebaseConfig = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  appId: ""
+  apiKey: "AIzaSyBtRAaVwwqcouUFeiPdEvb1ynlzrsIBEQo",
+  authDomain: "girvi-app-e7b9e.firebaseapp.com",
+  projectId: "girvi-app-e7b9e",
+  storageBucket: "girvi-app-e7b9e.firebasestorage.app",
+  messagingSenderId: "1007253216249",
+  appId: "1:1007253216249:web:af0b8bd043113a6ad07b28"
 };
