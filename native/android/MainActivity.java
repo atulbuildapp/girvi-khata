@@ -24,7 +24,8 @@ import java.io.FileOutputStream;
 
 public class MainActivity extends BridgeActivity {
     private long pendingDownloadId = -1;
-    private Uri pendingInstallUri = null;\n    private boolean permissionSettingsOpened = false;
+    private Uri pendingInstallUri = null;
+    private boolean permissionSettingsOpened = false;
     private BroadcastReceiver downloadReceiver;
 
     @Override
