@@ -86,3 +86,22 @@ jobs:
           npx electron-builder --win --publish never
       - uses: actions/upload-artifact@v4
         with: { name: "${{ matrix.app }}-windows", path: "build/${{ matrix.app }}-windows/dist/${{ matrix.app }}.exe" }
+
+  release:
+    name: Publish Release
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Download all build files
+        uses: actions/download-artifact@v4
+        with:
+          path: release
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Girvi App Update v1.0.${{ github.run_number }}
+          generate_release_notes: true
+          files: release/**/*
