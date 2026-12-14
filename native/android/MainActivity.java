@@ -1,4 +1,4 @@
-package com.girvi.app;
+package APP_ID;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
