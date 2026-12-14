@@ -38,3 +38,57 @@ dialog{border:0;border-radius:16px;width:min(440px,92vw);padding:18px}dialog::ba
   .p-total div{display:flex;justify-content:space-between;background:#fbe4ea;color:var(--maroon);padding:8px 12px;margin-top:6px;font-size:17px}
   .p-sign{display:flex;justify-content:space-between;margin-top:60px}
 }
+
+/* Mobile table readability */
+.scroll{
+  width:100%;
+  max-width:100%;
+  overflow-x:auto;
+  -webkit-overflow-scrolling:touch;
+}
+
+.scroll table{
+  min-width:650px;
+  width:100%;
+}
+
+.scroll th,
+.scroll td{
+  white-space:normal;
+}
+
+.scroll th:nth-last-child(-n+3),
+.scroll td:nth-last-child(-n+3){
+  white-space:nowrap;
+}
+
+/* Ledger mobile table fix */
+.ledger-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ledger-scroll table {
+  width: 780px;
+  min-width: 780px;
+  table-layout: fixed;
+}
+
+.ledger-scroll th:nth-child(1),
+.ledger-scroll td:nth-child(1) {
+  width: 110px;
+  white-space: nowrap;
+}
+
+.ledger-scroll th:nth-child(2),
+.ledger-scroll td:nth-child(2) {
+  width: 300px;
+}
+
+.ledger-scroll th:nth-child(n+3),
+.ledger-scroll td:nth-child(n+3) {
+  width: 123px;
+  white-space: nowrap;
+  text-align: right;
+}

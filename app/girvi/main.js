@@ -203,7 +203,7 @@ function renderLedger() {
   const c = client(), l = loanById(view.loanId), s = compute(l);
   shell(`<div class="row" style="margin-bottom:12px"><h3 class="grow" style="margin:0">${t('ledger')} — ${esc(c.name)}</h3>
     <button class="alt" data-act="printLedger">${t('print')}</button><button class="alt" data-act="shareLedger">${t('share')}</button></div>
-    <div class="card scroll"><table><thead><tr>${['date', 'entry', 'principal', 'interest', 'balance'].map(k => `<th>${t(k)}</th>`).join('')}</tr></thead><tbody>
+    <div class="card scroll ledger-scroll"><table><thead><tr>${['date', 'entry', 'principal', 'interest', 'balance'].map(k => `<th>${t(k)}</th>`).join('')}</tr></thead><tbody>
     ${ledgerRows(l).map(r => `<tr><td style="white-space:nowrap">${dmy(r.date)}</td><td style="min-width:180px">${esc(label(r))}
       ${r.type === 'payment' ? `<br><button class="ghost danger" data-act="deletePayment" data-loan="${l.id}" data-pay="${r.id}">${t('delete')}</button>` : ''}</td>
       <td>${money(r.principal)}</td><td>${money(r.interest)}</td><td><b>${money(r.balance)}</b></td></tr>`).join('')}</tbody></table></div>
