@@ -1,3 +1,4 @@
+import { checkAndroidUpdate } from '../shared/update.js';
 import { api, DEMO, cleanLoginId, validLoginId, AppError } from '../shared/data.js';
 import { t, toggleLang, langButton } from '../shared/i18n.js';
 import { esc, $, field, toast, dialog, busy, fail } from '../shared/ui.js';
@@ -62,3 +63,6 @@ root.addEventListener('click', e => {
 
 try { session = await api.devRestore(); if (session) await refresh(); else render(); }
 catch (e) { fail(e); render(); }
+
+// ऐप खुलने पर नया Android अपडेट उपलब्ध है या नहीं, जाँचें।
+checkAndroidUpdate('developer');

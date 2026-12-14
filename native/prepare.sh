@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # उपयोग: prepare.sh girvi|developer android|windows
 set -euo pipefail
-APP=$1; OS=$2; ROOT=$(cd "$(dirname "$0")/.." && pwd); OUT="$ROOT/build/$APP-$OS"
+APP=$1; OS=$2; VERSION=${APP_VERSION:-1.0.0}; ROOT=$(cd "$(dirname "$0")/.." && pwd); OUT="$ROOT/build/$APP-$OS"
 if [ "$APP" = developer ]; then NAME="Girvi Developer"; ID=com.girvi.developer; else NAME="Girvi Khata"; ID=com.girvi.shop; fi
 rm -rf "$OUT"; mkdir -p "$OUT/www"
 cp -r "$ROOT/app/." "$OUT/www/"
@@ -18,10 +18,13 @@ else
   echo "{\"start\":\"$APP\"}" > "$OUT/start.json"
   cat > "$OUT/package.json" <<J
 {
-  "name": "girvi-$APP", "version": "1.0.0", "private": true, "main": "main.js",
+  "name": "girvi-$APP", "version": "$VERSION", "private": true, "main": "main.js",
   "description": "$NAME", "author": "girvi",
   "build": { "appId": "$ID", "productName": "$NAME", "files": ["main.js", "start.json", "www/**"],
-             "win": { "target": "portable" }, "portable": { "artifactName": "$APP.exe" } }
+             "publish": [{ "provider": "github", "owner": "atulbuildapp", "repo": "girvi-khata", "channel": "$APP" }],
+             "win": { "target": "nsis" },
+             "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true,
+                      "artifactName": "$APP-Setup-\${version}.\${ext}" } }
 }
 J
 fi

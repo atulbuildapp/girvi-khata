@@ -83,6 +83,18 @@ jobs:
           npm install -D @capacitor/cli@7
 
           npx cap add android
+
+          # Android package installer permission for optional APK updates
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          permission = '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />'
+          if permission not in s:
+              s = s.replace("<application", permission + "\n    <application", 1)
+          p.write_text(s)
+          PY
+
           npx cap sync android
 
           ID=$(node -p "require('./capacitor.config.json').appId")
@@ -157,17 +169,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Build EXE
+      - name: Build Windows Installer
         shell: bash
+        env:
+          APP_VERSION: 1.0.${{ github.run_number }}
         run: |
           bash ./native/prepare.sh ${{ matrix.app }} windows
           cd build/${{ matrix.app }}-windows
           npm install -D electron@37 electron-builder@26
+          npm install electron-updater@6
           npx electron-builder --win --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: "${{ matrix.app }}-windows"
-          path: "build/${{ matrix.app }}-windows/dist/${{ matrix.app }}.exe"
+          path: "build/${{ matrix.app }}-windows/dist/*"
 
   release:
     name: Publish Release

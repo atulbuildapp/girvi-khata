@@ -1,3 +1,4 @@
+import { checkAndroidUpdate } from '../shared/update.js';
 import { api, DEMO, newId } from '../shared/data.js';
 import { t, toggleLang, langButton } from '../shared/i18n.js';
 import { esc, money, dmy, $, field, toast, dialog, busy, fail, compress } from '../shared/ui.js';
@@ -278,3 +279,6 @@ root.addEventListener('click', e => {
 
 try { session = await api.restore(); if (session) await start(); else render(); }
 catch (e) { fail(e); render(); }
+
+// ऐप खुलने पर नया Android अपडेट उपलब्ध है या नहीं, जाँचें।
+checkAndroidUpdate('girvi');
