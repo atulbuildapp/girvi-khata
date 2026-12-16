@@ -1,4 +1,4 @@
-package com.girvi.app;
+package APP_ID;
 
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
@@ -22,7 +22,6 @@ import com.getcapacitor.BridgeActivity;
 import java.io.File;
 import java.io.FileOutputStream;
 
-
 public class MainActivity extends BridgeActivity {
     private long pendingDownloadId = -1;
     private Uri pendingInstallUri = null;
@@ -30,14 +29,8 @@ public class MainActivity extends BridgeActivity {
     private BroadcastReceiver downloadReceiver;
 
     @Override
-public void onCreate(Bundle savedInstanceState) { 
-    super.onCreate(savedInstanceState);
-
-
-    
-   
-
-    // आपका बाकी पुराना कोड इसी के नीचे रहेगा
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
         getBridge().getWebView().addJavascriptInterface(new Object() {
             @JavascriptInterface
             public String getVersion() {
