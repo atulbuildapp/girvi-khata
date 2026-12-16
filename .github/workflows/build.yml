@@ -40,8 +40,9 @@ jobs:
 
       - name: Upload Web Files
         uses: actions/upload-pages-artifact@v3
-        with:
-         path: app
+        with: 
+          name: github-pages
+          path: app
 
       - name: Deploy Website
         id: deploy
