@@ -41,14 +41,12 @@ jobs:
       - name: Upload Web Files
         uses: actions/upload-pages-artifact@v3
         with:
-          name: girvi-site
-          path: app
+         path: app
 
       - name: Deploy Website
         id: deploy
         uses: actions/deploy-pages@v4
-        with:
-          artifact_name: girvi-site
+       
 
   android:
     needs: test
