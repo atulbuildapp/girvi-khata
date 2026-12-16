@@ -112,13 +112,22 @@ jobs:
           p = Path("app/build.gradle")
           s = p.read_text()
 
-          s = s.replace(
-              "defaultConfig {",
-              'defaultConfig {\n        versionCode ' + os.environ["VERSION_CODE"] +
-              '\n        versionName "' + os.environ["VERSION_NAME"] + '"',
-              1
+          s, count = re.subn(
+              r'versionCode\s+\d+',
+              'versionCode ' + os.environ["VERSION_CODE"],
+              s,
+              count=1
           )
+          if count != 1:
+              raise SystemExit("Android versionCode update failed")
 
+          s, count = re.subn(
+              r'versionName\s+["\'][^"\']*["\']',
+              'versionName "' + os.environ["VERSION_NAME"] + '"',
+              s,
+              count=1
+          )
+          if count != 1:
           s = s.replace(
               "buildTypes {",
               """
