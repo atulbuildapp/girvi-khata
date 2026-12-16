@@ -1,7 +1,7 @@
 import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, inMemoryPersistence, setPersistence }
   from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js';
-import { getFirestore, doc, getDoc, getDocs, collection, runTransaction, writeBatch, serverTimestamp }
+import { getFirestore, doc, getDoc, getDocs, collection, runTransaction, writeBatch, serverTimestamp,deleteDoc }
   from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js';
 import { firebaseConfig } from './config.js';
 import { AppError, cleanLoginId, khataKey, newId } from './util.js';
@@ -14,6 +14,24 @@ let shopId = null;
 const read = async (...p) => { const s = await getDoc(doc(db, ...p)); return s.exists() ? s.data() : null; };
 const list = async (...p) => (await getDocs(collection(db, ...p))).docs.map(d => ({ id: d.id, ...d.data() }));
 const sh = (...p) => ['shops', shopId, ...p];
+
+// किसी दुकान के collection के सभी documents हटाना
+async function deleteShopCollection(shopId, collectionName) {
+  const ref = collection(db, 'shops', shopId, collectionName);
+  const snapshot = await getDocs(ref);
+
+  const docs = snapshot.docs;
+
+  for (let i = 0; i < docs.length; i += 450) {
+    const batch = writeBatch(db);
+
+    docs.slice(i, i + 450).forEach(item => {
+      batch.delete(item.ref);
+    });
+
+    await batch.commit();
+  }
+}
 
 // developer के login को छेड़े बिना नया Auth user बनाने के लिए दूसरा Firebase instance
 async function newAuthUser(password) {
@@ -138,4 +156,37 @@ export default {
     b.update(doc(db, 'shops', shop.id), { active });
     await b.commit();
   },
+  async deleteShop(shop) {
+  if (!shop || !shop.id || !shop.loginId) {
+    throw new AppError('invalidData');
+  }
+
+  const collections = ['clients', 'loans', 'photos', 'khata'];
+
+  for (const name of collections) {
+    const snapshot = await getDocs(
+      collection(db, 'shops', shop.id, name)
+    );
+
+    for (let i = 0; i < snapshot.docs.length; i += 450) {
+      const batch = writeBatch(db);
+
+      snapshot.docs.slice(i, i + 450).forEach(item => {
+        batch.delete(item.ref);
+      });
+
+      await batch.commit();
+    }
+  }
+
+  await deleteDoc(doc(db, 'logins', shop.loginId));
+
+  if (shop.uid) {
+    await deleteDoc(doc(db, 'users', shop.uid));
+  }
+
+  await deleteDoc(doc(db, 'shops', shop.id));
+
+  return true;
+},
 };

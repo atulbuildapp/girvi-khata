@@ -14,6 +14,26 @@ const loansOf = id => loans.filter(l => l.clientId === id).sort((a, b) => b.date
 const go = (page, id, loanId) => { history.pushState({ page, id, loanId }, ''); view = { page, id, loanId }; render(); scrollTo(0, 0); };
 addEventListener('popstate', e => { view = e.state || { page: 'home' }; render(); });
 
+function passwordField(name, label, attrs = '') {
+  return `<div class="password-wrap">
+    ${field(name, label, `type="password" ${attrs}`)}
+    <button type="button" class="password-toggle" aria-label="Show password">👁</button>
+  </div>`;
+}
+
+function enablePasswordToggle() {
+  document.querySelectorAll('.password-toggle').forEach(button => {
+    button.onclick = () => {
+      const input = button.parentElement.querySelector('input');
+      if (!input) return;
+      const visible = input.type === 'password';
+      input.type = visible ? 'text' : 'password';
+      button.textContent = visible ? '🙈' : '👁';
+      button.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+    };
+  });
+}
+
 const shell = (body, back) => {
   root.innerHTML = `<header class="top">${back ? `<button class="ghost" data-act="back">${t('back')}</button>` : ''}
     <h1>${esc(session.shopName)}</h1>${langButton()}${back ? '' : `<button class="ghost" data-act="logout">${t('logout')}</button>`}</header><main>${body}</main>`;
@@ -34,8 +54,11 @@ function renderLogin() {
   root.innerHTML = `<main><form class="card login"><div class="row"><h2 class="grow">${t('app')}</h2>${langButton()}</div>
     ${DEMO ? `<p class="demo">${t('demoShop')}</p>` : ''}
     ${field('loginId', t('loginId'), 'required autocapitalize="none" autocomplete="username"')}
-    ${field('password', t('password'), 'type="password" required autocomplete="current-password"')}
+    ${passwordField('password', t('password'), 'required autocomplete="current-password"')}
     <div class="row end"><button>${t('login')}</button></div></form></main>`;
+
+  enablePasswordToggle();
+
   $('form').onsubmit = e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
@@ -188,6 +211,7 @@ function ledgerRows(l) {
   rows.push({ date: today(), type: 'now', principal: s.principal, interest: s.interest, balance: s.total });
   return rows;
 }
+
 const label = r => r.type === 'loan' ? `${t('loanGiven')} ${money(r.amount)}`
   : r.type === 'payment' ? `${t('payment')} ${money(r.amount)} (${t('toInterest')} ${money(r.toInterest)}, ${t('toPrincipal')} ${money(r.toPrincipal)})${r.note ? ' — ' + r.note : ''}`
   : r.type === 'compound' ? `${t('compound')}: ${money(r.amount)}`

@@ -1,4 +1,4 @@
-package APP_ID;
+package com.girvi.app;
 
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
