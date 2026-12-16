@@ -29,11 +29,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+
       - name: Upload Web Files
         uses: actions/upload-pages-artifact@v3
         with:
           name: girvi-site
           path: app
+
       - name: Deploy Website
         id: deploy
         uses: actions/deploy-pages@v4
@@ -65,8 +67,15 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" || {
+            echo "ANDROID_KEYSTORE_BASE64 secret is missing"
+            exit 1
+          }
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/girvi-release-key.jks"
+          test -s "$RUNNER_TEMP/girvi-release-key.jks"
           echo "KEYSTORE_FILE=$RUNNER_TEMP/girvi-release-key.jks" >> "$GITHUB_ENV"
+
       - name: Build Signed APK
         shell: bash
         env:
@@ -76,6 +85,12 @@ jobs:
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
+          set -euo pipefail
+
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+
           bash ./native/prepare.sh ${{ matrix.app }} android
           cd build/${{ matrix.app }}-android
 
@@ -84,29 +99,36 @@ jobs:
 
           npx cap add android
 
-          # Android package installer permission for optional APK updates
+          # Allow Android to request APK installation
           python3 - <<'PY'
           from pathlib import Path
+
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
+
           permission = '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />'
+
           if permission not in s:
               s = s.replace("<application", permission + "\n    <application", 1)
+
           p.write_text(s)
           PY
 
           npx cap sync android
 
           ID=$(node -p "require('./capacitor.config.json').appId")
-          mkdir -p android/app/src/main/java/${ID//.//}
-          sed "s/APP_ID/$ID/" ../../native/android/MainActivity.java > android/app/src/main/java/${ID//.//}/MainActivity.java
+          mkdir -p "android/app/src/main/java/${ID//.//}"
+          sed "s/APP_ID/$ID/" ../../native/android/MainActivity.java \
+            > "android/app/src/main/java/${ID//.//}/MainActivity.java"
 
           cp "$KEYSTORE_FILE" android/app/release-key.jks
 
           cd android
 
+          # Configure version and release signing
           python3 - <<'PY'
-          import os, re
+          import os
+          import re
           from pathlib import Path
 
           p = Path("app/build.gradle")
@@ -128,6 +150,8 @@ jobs:
               count=1
           )
           if count != 1:
+              raise SystemExit("Android versionName update failed")
+
           s = s.replace(
               "buildTypes {",
               """
@@ -159,9 +183,12 @@ jobs:
           PY
 
           ./gradlew assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/${{ matrix.app }}.apk"
 
-      - uses: actions/upload-artifact@v4
+          cp app/build/outputs/apk/release/app-release.apk \
+            "$GITHUB_WORKSPACE/${{ matrix.app }}.apk"
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
         with:
           name: "${{ matrix.app }}-apk"
           path: "${{ matrix.app }}.apk"
@@ -173,22 +200,28 @@ jobs:
       fail-fast: false
       matrix:
         app: [girvi, developer]
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Build Windows Installer
+
+      - name: Build Windows App
         shell: bash
         env:
           APP_VERSION: 1.0.${{ github.run_number }}
         run: |
+          set -euo pipefail
           bash ./native/prepare.sh ${{ matrix.app }} windows
           cd build/${{ matrix.app }}-windows
           npm install -D electron@37 electron-builder@26
           npm install electron-updater@6
           npx electron-builder --win --publish never
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload Windows Files
+        uses: actions/upload-artifact@v4
         with:
           name: "${{ matrix.app }}-windows"
           path: "build/${{ matrix.app }}-windows/dist/*"
@@ -198,6 +231,7 @@ jobs:
     needs: [android, windows]
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
+
     steps:
       - name: Download all build files
         uses: actions/download-artifact@v4
@@ -211,11 +245,7 @@ jobs:
           name: Girvi App Update v1.0.${{ github.run_number }}
           generate_release_notes: true
           files: |
-            release/girvi-apk/**/*.apk
-            release/developer-apk/**/*.apk
-            release/girvi-windows/dist/*.exe
-            release/girvi-windows/dist/*.yml
-            release/girvi-windows/dist/*.blockmap
-            release/developer-windows/dist/*.exe
-            release/developer-windows/dist/*.yml
-            release/developer-windows/dist/*.blockmap
+            release/girvi-apk/*.apk
+            release/developer-apk/*.apk
+            release/girvi-windows/*
+            release/developer-windows/*
