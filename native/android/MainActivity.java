@@ -21,8 +21,7 @@ import androidx.core.content.FileProvider;
 import com.getcapacitor.BridgeActivity;
 import java.io.File;
 import java.io.FileOutputStream;
-import android.view.Window;
-import androidx.core.view.WindowCompat;
+
 
 public class MainActivity extends BridgeActivity {
     private long pendingDownloadId = -1;
@@ -35,8 +34,7 @@ public void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
 
 
-    WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
-
+    
    
 
     // आपका बाकी पुराना कोड इसी के नीचे रहेगा
