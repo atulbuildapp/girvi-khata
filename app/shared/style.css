@@ -109,3 +109,21 @@ dialog::backdrop{background:#0007}
   .p-total div{display:flex;justify-content:space-between;background:#fbe4ea;color:var(--maroon);padding:8px 12px;margin-top:6px;font-size:17px}
   .p-sign{display:flex;justify-content:space-between;margin-top:60px}
 }
+/* Developer shop cards - mobile layout fix */
+.card.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.card.row > .grow {
+  flex: 1 1 100%;
+  min-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.card.row > button {
+  flex: 0 0 auto;
+}
