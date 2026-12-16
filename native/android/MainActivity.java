@@ -21,6 +21,8 @@ import androidx.core.content.FileProvider;
 import com.getcapacitor.BridgeActivity;
 import java.io.File;
 import java.io.FileOutputStream;
+import android.view.Window;
+import androidx.core.view.WindowCompat;
 
 public class MainActivity extends BridgeActivity {
     private long pendingDownloadId = -1;
@@ -29,8 +31,15 @@ public class MainActivity extends BridgeActivity {
     private BroadcastReceiver downloadReceiver;
 
     @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+public void onCreate(Bundle savedInstanceState) { 
+    super.onCreate(savedInstanceState);
+
+
+    WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
+
+   
+
+    // आपका बाकी पुराना कोड इसी के नीचे रहेगा
         getBridge().getWebView().addJavascriptInterface(new Object() {
             @JavascriptInterface
             public String getVersion() {
