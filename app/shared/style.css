@@ -189,3 +189,61 @@ dialog::backdrop{background:#0007}
   object-fit: contain;
   border-radius: 10px;
 }
+
+/* Responsive app header: show full shop name and keep controls tidy */
+header.top {
+  min-width: 0;
+}
+
+header.top h1 {
+  min-width: 0;
+}
+
+@media (max-width: 600px) {
+  header.top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  header.top h1 {
+    flex: 1 1 100%;
+    order: -1;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    text-align: center;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    font-size: 19px;
+    line-height: 1.35;
+  }
+
+  header.top > button {
+    flex: 0 1 auto;
+    max-width: 100%;
+    white-space: nowrap;
+    padding: 7px 11px;
+    min-height: 40px;
+    font-size: 14px;
+  }
+}
+
+@media (min-width: 601px) {
+  header.top {
+    flex-wrap: wrap;
+  }
+
+  header.top h1 {
+    flex: 1 1 180px;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+}
