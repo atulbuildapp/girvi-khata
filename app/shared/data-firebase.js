@@ -1,6 +1,16 @@
 import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js';
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, inMemoryPersistence, setPersistence }
-  from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js';
+import {
+  getAuth,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut,
+  inMemoryPersistence,
+  setPersistence,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword,
+} from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js';
 import { getFirestore, doc, getDoc, getDocs, collection, runTransaction, writeBatch, serverTimestamp,deleteDoc }
   from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js';
 import { firebaseConfig } from './config.js';
@@ -66,6 +76,26 @@ export default {
     return session;
   },
   logout: () => signOut(auth),
+
+  async changePassword(currentPassword, newPassword) {
+  const user = auth.currentUser;
+
+  if (!user || !user.email) {
+    throw new AppError('badLogin');
+  }
+
+  const credential = EmailAuthProvider.credential(
+    user.email,
+    currentPassword
+  );
+
+  await reauthenticateWithCredential(user, credential)
+    .catch(() => {
+      throw new AppError('badLogin');
+    });
+
+  await updatePassword(user, newPassword);
+},
 
   async load() {
     const [clients, loans] = await Promise.all([list(...sh('clients')), list(...sh('loans'))]);

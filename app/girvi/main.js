@@ -17,6 +17,54 @@ import { compute, today } from "../shared/calc.js";
 import { printDoc, shareDoc } from "../shared/receipt.js";
 
 const root = document.getElementById("app");
+// Windows Electron App: Enter से अगली फील्ड पर जाएँ
+const isWindowsApp =
+  navigator.userAgent.includes("Windows") &&
+  navigator.userAgent.includes("Electron");
+
+if (isWindowsApp) {
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.altKey) {
+      return;
+    }
+
+    const current = e.target;
+
+    if (!(current instanceof HTMLInputElement)) return;
+
+    // इन फील्ड में Enter का सामान्य व्यवहार रहने दें
+    const type = (current.type || "text").toLowerCase();
+
+    if (
+      ["button", "submit", "reset", "file", "checkbox", "radio", "hidden", "image"]
+        .includes(type)
+    ) {
+      return;
+    }
+
+    const form = current.closest("form");
+    if (!form) return;
+
+    const fields = [...form.querySelectorAll(
+      'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])'
+    )].filter((el) => {
+      return el.getClientRects().length > 0;
+    });
+
+    const index = fields.indexOf(current);
+    if (index < 0) return;
+
+    e.preventDefault();
+
+    const next = fields[index + 1];
+
+    if (next) {
+      next.focus();
+    } else {
+      form.requestSubmit();
+    }
+  });
+}
 let session = null,
   clients = [],
   loans = [],
@@ -65,7 +113,11 @@ function enablePasswordToggle() {
 
 const shell = (body, back) => {
   root.innerHTML = `<header class="top">${back ? `<button class="ghost" data-act="back">${t("back")}</button>` : ""}
-    <h1>${esc(session.shopName)}</h1>${langButton()}${back ? "" : `<button class="ghost" data-act="logout">${t("logout")}</button>`}</header><main>${body}</main>`;
+    <h1>${esc(session.shopName)}</h1>
+    ${langButton()}
+<button class="ghost" data-act="changePassword">पासवर्ड बदलें</button>
+${back ? "" : `<button class="ghost" data-act="logout">${t("logout")}</button>`}
+    </header><main>${body}</main>`;
 };
 
 function render() {
@@ -481,6 +533,38 @@ async function changeitemphoto(id, fn) {
   render();
 }
 
+function changePasswordDialog() {
+  dialog(
+    `<h3>पासवर्ड बदलें</h3>
+    ${field("currentPassword", "पुराना पासवर्ड", 'required type="password" autocomplete="current-password"')}
+    ${field("newPassword", "नया पासवर्ड", 'required type="password" minlength="6" autocomplete="new-password"')}
+    ${field("confirmPassword", "नया पासवर्ड दोबारा लिखें", 'required type="password" minlength="6" autocomplete="new-password"')}`,
+    async (f) => {
+      if (f.newPassword.length < 6) {
+        toast("पासवर्ड कम से कम 6 अक्षर का होना चाहिए");
+        return false;
+      }
+
+      if (f.newPassword !== f.confirmPassword) {
+        toast("दोनों नए पासवर्ड एक जैसे नहीं हैं");
+        return false;
+      }
+
+      if (f.currentPassword === f.newPassword) {
+        toast("नया पासवर्ड पुराने पासवर्ड से अलग रखें");
+        return false;
+      }
+
+      await api.changePassword(
+        f.currentPassword,
+        f.newPassword
+      );
+
+      toast("पासवर्ड सफलतापूर्वक बदल गया");
+    }
+  );
+}
+
 function payDialog(l) {
   const last = l.payments.reduce((a, p) => (p.date > a ? p.date : a), l.date);
   const d = dialog(
@@ -569,7 +653,22 @@ function releaseDialog(l, itemId) {
 }
 
 root.addEventListener("click", (e) => {
-  const photo = e.target.closest(".pledged-photo");
+ const photo = e.target.closest(".pledged-photo, #ph, #idp img");
+
+if (photo && photo.src) {
+  const overlay = document.createElement("div");
+  overlay.className = "photo-preview";
+
+  const img = document.createElement("img");
+  img.src = photo.src;
+  img.alt = "फोटो";
+
+  overlay.appendChild(img);
+  document.body.appendChild(overlay);
+
+  overlay.onclick = () => overlay.remove();
+  return;
+}
 
   if (photo) {
     const overlay = document.createElement("div");
@@ -591,6 +690,7 @@ root.addEventListener("click", (e) => {
   const { act, id, loan, item, pay } = b.dataset,
     l = loan && loanById(loan);
   const acts = {
+    changePassword: () => changePasswordDialog(),
     lang: () => {
       toggleLang();
       render();

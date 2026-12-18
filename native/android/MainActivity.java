@@ -21,8 +21,18 @@ import androidx.core.content.FileProvider;
 import com.getcapacitor.BridgeActivity;
 import java.io.File;
 import java.io.FileOutputStream;
+import android.view.View;
 
 public class MainActivity extends BridgeActivity {
+    private void hideStatusBar() {
+    getWindow().setStatusBarColor(
+        android.graphics.Color.TRANSPARENT
+    );
+
+    getWindow().getDecorView().setSystemUiVisibility(
+        View.SYSTEM_UI_FLAG_FULLSCREEN
+    );
+}
     private long pendingDownloadId = -1;
     private Uri pendingInstallUri = null;
     private boolean permissionSettingsOpened = false;
@@ -31,6 +41,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        hideStatusBar();
         getBridge().getWebView().addJavascriptInterface(new Object() {
             @JavascriptInterface
             public String getVersion() {
@@ -127,10 +138,15 @@ public class MainActivity extends BridgeActivity {
         pendingInstallUri = null;
     }
 
-    @Override public void onResume() {
-        super.onResume();
-        if (pendingInstallUri != null) openInstallerIfAllowed();
+    @Override
+public void onResume() {
+    super.onResume();
+    hideStatusBar();
+
+    if (pendingInstallUri != null) {
+        openInstallerIfAllowed();
     }
+}
 
     @Override public void onDestroy() {
         if (downloadReceiver != null) {
