@@ -10,6 +10,7 @@ let mainWindow;
 
 function setupAutoUpdate() {
   autoUpdater.channel = start;
+ 
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
 

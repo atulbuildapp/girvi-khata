@@ -226,12 +226,17 @@ jobs:
 
       - name: Build Windows App
         shell: bash
+        env:
+          APP_VERSION: 1.0.${{ github.run_number }}
         run: |
           set -euo pipefail
 
+          export APP_VERSION="1.0.${GITHUB_RUN_NUMBER}"
+          echo "windows app version: $APP_VERSION"
           bash ./native/prepare.sh ${{ matrix.app }} windows
 
           cd build/${{ matrix.app }}-windows
+          node -p "require('./package.json').version"
 
           npm install -D electron@37 electron-builder@26
           npm install electron-updater@6
