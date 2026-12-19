@@ -211,42 +211,116 @@ const ID_TYPES = [
 
 function renderClientForm() {
   const c = view.id ? client() : null;
+
+  const photoField = (key, label) => `
+    <div class="photo-picker">
+      <label><strong>${label}</strong></label>
+      <div class="row">
+        <label>
+          📷 Camera
+          <input type="file" id="${key}Camera" accept="image/*" capture="environment">
+        </label>
+        <label>
+          🖼️ Gallery
+          <input type="file" id="${key}Gallery" accept="image/*">
+        </label>
+      </div>
+      <img id="${key}Preview" style="display:none;max-width:180px;max-height:180px;object-fit:contain;margin-top:10px;border-radius:10px;">
+      <button type="button" id="${key}Retake" style="display:none;margin-top:8px;">
+        Retake / Change Photo
+      </button>
+    </div>
+  `;
+
   shell(
-    `<form class="card" id="cf"><h3>${t(c ? "editClient" : "addClient")}</h3><div class="grid2">
-    ${field("name", t("name"), 'required maxlength="60"', c?.name)}
-    ${field("mobile", t("mobile"), 'required inputmode="numeric" maxlength="10"', c?.mobile)}
-    ${field("khata", t("khata"), `required maxlength="20" ${c ? "readonly" : ""}`, c?.khata)}
-    <label>${t("idType")}<select name="idType">${ID_TYPES.map((x) => `<option ${c?.idType === x ? "selected" : ""}>${x}</option>`).join("")}</select></label>
-    ${field("idNo", t("idNo"), 'maxlength="30"', c?.idNo)}
-    </div><label>${t("address")}<textarea name="address" rows="2" maxlength="200" required>${esc(c?.address)}</textarea></label>
-    <div class="grid2"><label>${t("photo")}
-    <input type="file" name="photo" accept="image/*" capture="environment"></label>
-    <label>${t("idPhoto")}
-    <input type="file" name="idPhoto" accept="image/*" capture="environment"></label></div>
-    <div class="row end"><button>${t("save")}</button></div></form>`,
+    `<form class="card" id="cf">
+      <h3>${t(c ? "editClient" : "addClient")}</h3>
+      <div class="grid2">
+        ${field("name", t("name"), 'required maxlength="60"', c?.name)}
+        ${field("mobile", t("mobile"), 'required inputmode="numeric" maxlength="10"', c?.mobile)}
+        ${field("khata", t("khata"), `required maxlength="20" ${c ? "readonly" : ""}`, c?.khata)}
+        <label>${t("idType")}
+          <select name="idType">
+            ${ID_TYPES.map((x) => `<option ${c?.idType === x ? "selected" : ""}>${x}</option>`).join("")}
+          </select>
+        </label>
+        ${field("idNo", t("idNo"), 'maxlength="30"', c?.idNo)}
+      </div>
+
+      <label>${t("address")}
+        <textarea name="address" rows="2" maxlength="200" required>${esc(c?.address)}</textarea>
+      </label>
+
+      <div class="grid2">
+        ${photoField("photo", "Client Photo")}
+        ${photoField("idPhoto", "ID Proof Photo")}
+      </div>
+
+      <div class="row end">
+        <button>${t("save")}</button>
+      </div>
+    </form>`,
     true,
   );
+
+  const selectedPhotos = {};
+
+  ["photo", "idPhoto"].forEach((key) => {
+    const camera = $(`#${key}Camera`);
+    const gallery = $(`#${key}Gallery`);
+    const preview = $(`#${key}Preview`);
+    const retake = $(`#${key}Retake`);
+
+    const showPreview = (file, source) => {
+      if (!file) return;
+
+      selectedPhotos[key] = file;
+      preview.src = URL.createObjectURL(file);
+      preview.style.display = "block";
+      retake.style.display = "inline-block";
+
+      // दूसरे विकल्प की पुरानी फाइल हटाएँ
+      if (source === "camera") gallery.value = "";
+      else camera.value = "";
+    };
+
+    camera.onchange = () => showPreview(camera.files[0], "camera");
+    gallery.onchange = () => showPreview(gallery.files[0], "gallery");
+
+    retake.onclick = () => {
+      camera.value = "";
+      gallery.value = "";
+      delete selectedPhotos[key];
+      preview.removeAttribute("src");
+      preview.style.display = "none";
+      retake.style.display = "none";
+    };
+  });
+
   $("#cf").onsubmit = (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
+
     busy(e.submitter, async () => {
       const data = Object.fromEntries(
         ["name", "mobile", "khata", "idType", "idNo", "address"].map((k) => [
           k,
-          f.get(k).trim(),
+          String(f.get(k) || "").trim(),
         ]),
       );
-      if (!/^\d{10}$/.test(data.mobile)) return toast(t("badMobile"));
-      const photos = {};
-     const cameraPhoto = f.get("photoCamera");
-const galleryPhoto = f.get("photoGallery");
-const photoFile = cameraPhoto?.size ? cameraPhoto : galleryPhoto;
 
-if (photoFile?.size) {
-  photos.photo = await compress(photoFile, 20, 320);
-}
-      if (f.get("idPhoto").size)
-        photos.idPhoto = await compress(f.get("idPhoto"), 60, 900);
+      if (!/^\d{10}$/.test(data.mobile)) return toast(t("badMobile"));
+
+      const photos = {};
+
+      if (selectedPhotos.photo?.size) {
+        photos.photo = await compress(selectedPhotos.photo, 20, 320);
+      }
+
+      if (selectedPhotos.idPhoto?.size) {
+        photos.idPhoto = await compress(selectedPhotos.idPhoto, 60, 900);
+      }
+
       if (c) {
         await api.updateClient(c.id, data, photos);
         Object.assign(c, data);
@@ -261,7 +335,6 @@ if (photoFile?.size) {
     });
   };
 }
-
 function clientReceipt(c, list) {
   const calcs = list.map((l) => [l, compute(l)]);
   return {
