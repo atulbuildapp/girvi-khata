@@ -219,8 +219,10 @@ function renderClientForm() {
     <label>${t("idType")}<select name="idType">${ID_TYPES.map((x) => `<option ${c?.idType === x ? "selected" : ""}>${x}</option>`).join("")}</select></label>
     ${field("idNo", t("idNo"), 'maxlength="30"', c?.idNo)}
     </div><label>${t("address")}<textarea name="address" rows="2" maxlength="200" required>${esc(c?.address)}</textarea></label>
-    <div class="grid2"><label>${t("photo")}<input type="file" name="photo" accept="image/*"></label>
-    <label>${t("idPhoto")}<input type="file" name="idPhoto" accept="image/*"></label></div>
+    <div class="grid2"><label>${t("photo")}
+    <input type="file" name="photo" accept="image/*" capture="environment"></label>
+    <label>${t("idPhoto")}
+    <input type="file" name="idPhoto" accept="image/*" capture="environment"></label></div>
     <div class="row end"><button>${t("save")}</button></div></form>`,
     true,
   );
@@ -236,8 +238,13 @@ function renderClientForm() {
       );
       if (!/^\d{10}$/.test(data.mobile)) return toast(t("badMobile"));
       const photos = {};
-      if (f.get("photo").size)
-        photos.photo = await compress(f.get("photo"), 20, 320);
+     const cameraPhoto = f.get("photoCamera");
+const galleryPhoto = f.get("photoGallery");
+const photoFile = cameraPhoto?.size ? cameraPhoto : galleryPhoto;
+
+if (photoFile?.size) {
+  photos.photo = await compress(photoFile, 20, 320);
+}
       if (f.get("idPhoto").size)
         photos.idPhoto = await compress(f.get("idPhoto"), 60, 900);
       if (c) {
@@ -566,45 +573,100 @@ function changePasswordDialog() {
 }
 
 function payDialog(l) {
-  const last = l.payments.reduce((a, p) => (p.date > a ? p.date : a), l.date);
+  const last = (l.payments || []).reduce(
+    (a, p) => (p.date > a ? p.date : a),
+    l.date
+  );
+
   const d = dialog(
     `<h3>${t("addPayment")}</h3>
     ${field("date", t("date"), `required type="date" min="${last}" max="${today()}"`, today())}
-    <p>${t("dueOn")}: <b id="due"></b> <button type="button" class="ghost" id="full">${t("fullPay")}</button></p>
-    ${field("amount", t("payAmount"), 'required type="number" min="0.01" step="0.01"')}${field("note", t("note"), 'maxlength="80"')}`,
+    <p>${t("dueOn")}: <b id="due"></b>
+    <button type="button" class="ghost" id="full">${t("fullPay")}</button></p>
+    ${field("amount", t("payAmount"), 'required type="number" min="0.01" step="0.01"')}
+    ${field("note", t("note"), 'maxlength="80"')}`,
     async (f) => {
       if (f.date < last || f.date > today()) {
         toast(t("badDate"));
         return false;
       }
-      const pay = {
-        id: newId(),
-        date: f.date,
-        amount: Number(f.amount),
-        note: f.note.trim(),
-      };
-      if (
-        compute({ ...l, payments: [...l.payments, pay] }, f.date).excess > 0
-      ) {
+
+      const amount = Number(f.amount);
+
+      if (!Number.isFinite(amount) || amount <= 0) {
         toast(t("tooMuch"));
         return false;
       }
-      await change(l.id, (cur) => {
-        const next = { ...cur, payments: [...cur.payments, pay] };
-        if (compute(next).excess > 0)
-          throw Object.assign(new Error(), { code: "tooMuch" });
+
+      const pay = {
+        id: newId(),
+        date: f.date,
+        amount,
+        note: (f.note || "").trim(),
+      };
+
+      await api.updateLoan(l.id, (cur) => {
+        const oldPayments = cur.payments || [];
+
+        // भुगतान की तारीख तक आपकी पुरानी गणना
+        const calculated = compute(
+          { ...cur, payments: [...oldPayments, pay] },
+          pay.date
+        );
+
+        // इसी भुगतान की ब्याज और मूलधन में हिस्सेदारी
+        const paymentRows = calculated.rows.filter(
+          (r) => r.type === "payment" && r.id === pay.id
+        );
+
+        const paymentRow = paymentRows[paymentRows.length - 1];
+
+        if (!paymentRow) {
+          throw new Error("Payment calculation failed");
+        }
+
+        const savedPay = {
+          ...pay,
+          toInterest: paymentRow.toInterest,
+          toPrincipal: paymentRow.toPrincipal,
+        };
+
+        const next = {
+          ...cur,
+          payments: [...oldPayments, savedPay],
+        };
+
+        // आज तक की गणना से अधिक भुगतान की जाँच
+        if (compute(next, today()).excess > 0) {
+          throw Object.assign(new Error(), {
+            code: "tooMuch",
+          });
+        }
+
         return next;
       });
-    },
+
+      // Firebase में सेव होने के बाद स्थानीय डेटा अपडेट
+      const updated = await api.load();
+      clients = updated.clients;
+      loans = updated.loans;
+      render();
+    }
   );
-  const due = () => compute(l, $("[name=date]", d).value || today()).total;
+
+  const due = () =>
+    compute(l, $("[name=date]", d).value || today()).total;
+
   const show = () => {
     $("#due", d).textContent = money(due());
   };
+
   $("[name=date]", d).oninput = show;
+
   $("#full", d).onclick = () => {
     $("[name=amount]", d).value = due().toFixed(2);
   };
+
   show();
 }
 function addItemDialog(l) {
@@ -624,7 +686,7 @@ function addItemDialog(l) {
         releasedOn: null,
       };
 
-      await change(l.id, (cur) => ({
+      await api.updateLoan(l.id, (cur) => ({
         ...cur,
         items: [...(cur.items || []), newItem],
       }));
@@ -642,9 +704,9 @@ function releaseDialog(l, itemId) {
       }
       if (compute(l, f.date).total > 0 && !confirm(t("releaseDue")))
         return false;
-      await change(l.id, (cur) => ({
+      await changeitemphoto(l.id, (cur) => ({
         ...cur,
-        items: cur.items.map((i) =>
+        items: cur.items || [].map((i) =>
           i.id === itemId ? { ...i, releasedOn: f.date } : i,
         ),
       }));
@@ -715,21 +777,36 @@ if (photo && photo.src) {
     unrelease: () =>
       confirm(t("undo") + "?") &&
       busy(b, () =>
-        change(loan, (cur) => ({
+        changeitemphoto(loan, (cur) => ({
           ...cur,
           items: cur.items.map((i) =>
             i.id === item ? { ...i, releasedOn: null } : i,
           ),
         })),
       ),
-    deletePayment: () =>
-      confirm(t("confirmDelete")) &&
-      busy(b, () =>
-        change(loan, (cur) => ({
-          ...cur,
-          payments: cur.payments.filter((p) => p.id !== pay),
-        })),
-      ),
+   deletePayment: () => {
+  console.log("DELETE CLICK:", { loan, pay });
+
+  if (!confirm(t("confirmDelete"))) return;
+
+  busy(b, async () => {
+    await changeitemphoto(loan, (cur) => {
+      console.log("FIREBASE PAYMENTS:", cur.payments);
+      console.log("MATCHING ID:", pay);
+
+      const remaining = (cur.payments || []).filter(
+        (p) => String(p.id) !== String(pay)
+      );
+
+      console.log("REMAINING PAYMENTS:", remaining);
+
+      return {
+        ...cur,
+        payments: remaining,
+      };
+    });
+  });
+},
     deleteLoan: () =>
       confirm(t("confirmDelete")) &&
       busy(b, async () => {
