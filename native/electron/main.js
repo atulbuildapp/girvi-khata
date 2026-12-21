@@ -1,4 +1,5 @@
-const { app, BrowserWindow, protocol, net, shell, Menu, dialog } = require('electron');
+const { app, BrowserWindow, protocol, net, shell, Menu, dialog, ipcMain } = require('electron');
+const fs = require('fs/promises');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { autoUpdater } = require('electron-updater');
@@ -45,6 +46,30 @@ function setupAutoUpdate() {
   setTimeout(() => autoUpdater.checkForUpdates().catch(err => console.error(err)), 5000);
 }
 
+ipcMain.handle('girvi:save-pdf', async (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win) throw new Error('Print window not found');
+
+  const result = await dialog.showSaveDialog(win, {
+    title: 'Girvi Khata PDF सेव करें',
+    defaultPath: 'girvi-hisab.pdf',
+    buttonLabel: 'PDF सेव करें',
+    filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
+  });
+
+  if (result.canceled || !result.filePath) return { canceled: true };
+
+  const pdf = await win.webContents.printToPDF({
+    pageSize: 'A4',
+    printBackground: true,
+    preferCSSPageSize: true,
+    margins: { top: 0.35, bottom: 0.35, left: 0.35, right: 0.35 }
+  });
+
+  await fs.writeFile(result.filePath, pdf);
+  return { canceled: false, filePath: result.filePath };
+});
+
 app.whenReady().then(() => {
   const root = path.join(__dirname, 'www');
   protocol.handle('app', req => {
@@ -53,7 +78,15 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(file).toString());
   });
   Menu.setApplicationMenu(null);
-  mainWindow = new BrowserWindow({ width: 1100, height: 800 });
+  mainWindow = new BrowserWindow({
+    width: 1100,
+    height: 800,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https:')) shell.openExternal(url);
     return { action: 'deny' };

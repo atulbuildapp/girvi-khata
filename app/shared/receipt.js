@@ -11,7 +11,18 @@ export function printDoc(r) {
       <tbody>${tb.rows.map(x => `<tr>${x.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`).join('')}
     <div class="p-total">${r.totals.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
     <div class="p-sign"><span>${t('sign1')}</span><span>${t('sign2')}</span></div>`;
-  if (window.AndroidBridge) window.AndroidBridge.print(); else window.print();
+  if (window.AndroidBridge) {
+    window.AndroidBridge.print();
+  } else if (window.GirviBridge?.savePdf) {
+    window.GirviBridge.savePdf().then(result => {
+      if (result && !result.canceled) toast('PDF सेव हो गया: ' + result.filePath);
+    }).catch(error => {
+      console.error('PDF export failed:', error);
+      toast('PDF नहीं बन पाया: ' + (error?.message || 'Unknown error'));
+    });
+  } else {
+    window.print();
+  }
 }
 
 function draw(r) {

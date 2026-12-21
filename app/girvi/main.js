@@ -428,6 +428,8 @@ function renderClient() {
         <div class="nums"><div><small>${t("principal")}</small><b>${money(s.principal)}</b></div><div><small>${t("interest")}</small><b>${money(s.interest)}</b></div><div><small>${t("balance")}</small><b>${money(s.total)}</b></div></div>
        ${itemRows(l)}
 <div class="row" style="margin-top:8px">
+  <button class="alt" data-act="editLoan" data-loan="${l.id}">लोन एडिट</button>
+  ${s.closed ? "" : `<button class="alt" data-act="advance" data-loan="${l.id}">+ ग्राहक को रकम दें</button>`}
   ${s.closed ? "" : `<button class="alt" data-act="addItem" data-loan="${l.id}">+ सामान जोड़ें</button>`}
   ${s.closed ? "" : `<button class="alt" data-act="pay" data-loan="${l.id}">${t("addPayment")}</button>`}
   <button class="alt" data-act="ledger" data-loan="${l.id}">${t("ledger")}</button>
@@ -534,76 +536,61 @@ function renderLoanForm() {
 function ledgerRows(l) {
   const s = compute(l);
   const rows = [...s.rows];
-  for (const i of l.items)
-    if (i.releasedOn) {
-      const at = compute(l, i.releasedOn);
-      rows.push({
-        date: i.releasedOn,
-        type: "item",
-        name: i.name,
-        principal: at.principal,
-        interest: at.interest,
-        balance: at.total,
-      });
-    }
+  for (const i of (l.items || [])) if (i.releasedOn) {
+    const at = compute(l, i.releasedOn);
+    rows.push({ date: i.releasedOn, type: "item", name: i.name, principal: at.principal, interest: at.interest, balance: at.total });
+  }
   rows.sort((a, b) => a.date.localeCompare(b.date));
-  rows.push({
-    date: today(),
-    type: "now",
-    principal: s.principal,
-    interest: s.interest,
-    balance: s.total,
-  });
+  rows.push({ date: today(), type: "now", principal: s.principal, interest: s.interest, balance: s.total });
   return rows;
 }
 
-const label = (r) =>
-  r.type === "loan"
-    ? `${t("loanGiven")} ${money(r.amount)}`
-    : r.type === "payment"
-      ? `${t("payment")} ${money(r.amount)} (${t("toInterest")} ${money(r.toInterest)}, ${t("toPrincipal")} ${money(r.toPrincipal)})${r.note ? " — " + r.note : ""}`
-      : r.type === "compound"
-        ? `${t("compound")}: ${money(r.amount)}`
-        : r.type === "item"
-          ? `${t("itemReturned")}: ${r.name}`
-          : t("toDate");
+const label = r =>
+  r.type === "loan" ? `${t("loanGiven")} ${money(r.amount)}`
+  : r.type === "payment" ? `भुगतान ${money(r.amount)} (ब्याज मूलधन में ${money(r.accruedInterest || 0)} जोड़कर)`
+  : r.type === "advance" ? `ग्राहक को अतिरिक्त रकम ${money(r.amount)} (ब्याज ${money(r.accruedInterest || 0)} मूलधन में जोड़ा)`
+  : r.type === "compound" ? `${t("compound")}: ${money(r.amount)}`
+  : r.type === "item" ? `${t("itemReturned")}: ${r.name}` : t("toDate");
 
 function ledgerReceipt(c, l) {
   const base = clientReceipt(c, [l]);
   base.tables.push({
     title: t("ledger"),
     head: [t("date"), t("entry"), t("principal"), t("interest"), t("balance")],
-    rows: ledgerRows(l).map((r) => [
-      dmy(r.date),
-      label(r),
-      money(r.principal),
-      money(r.interest),
-      money(r.balance),
-    ]),
+    rows: ledgerRows(l).map(r => [dmy(r.date), label(r), money(r.principal), money(r.interest), money(r.balance)])
   });
   return base;
 }
 
+function ledgerDetailDialog(l, r) {
+  const before = r.type === "loan" ? 0 : Number(r.oldPrincipal ?? 0);
+  const lines = [
+    `<p><b>तारीख:</b> ${dmy(r.date)}</p>`,
+    `<p><b>एंट्री:</b> ${esc(label(r))}</p>`,
+    r.type === "loan" ? `<p>शुरुआती मूलधन: ${money(r.amount)}</p>` : "",
+    r.type === "compound" ? `<p>साल पूरा होने पर ब्याज मूलधन में जोड़ा: ${money(r.amount)}</p>` : "",
+    ["payment", "advance"].includes(r.type) ? `<p>इस तारीख तक का ब्याज: ${money(r.accruedInterest || 0)}</p><p>ब्याज जोड़ने के बाद मूलधन: ${money((r.principal || 0) + (r.type === "payment" ? Number(r.amount || 0) : -Number(r.amount || 0)))}</p>` : "",
+    r.type === "payment" ? `<p>प्राप्त भुगतान: ${money(r.amount)}<br>मूलधन से घटाया: ${money(r.toPrincipal || 0)}</p>` : "",
+    r.type === "advance" ? `<p>ग्राहक को दी गई रकम: ${money(r.amount)}<br>नया मूलधन: ${money(r.newPrincipal || r.principal)}</p>` : "",
+    `<hr><p><b>इस एंट्री के बाद मूलधन:</b> ${money(r.principal)}</p><p><b>बचा ब्याज:</b> ${money(r.interest)}</p><p><b>कुल बकाया:</b> ${money(r.balance)}</p>`,
+    r.note ? `<p>नोट: ${esc(r.note)}</p>` : ""
+  ].join("");
+  dialog(`<h3>पूरा हिसाब</h3>${lines}`, async () => true);
+}
+
 function renderLedger() {
-  const c = client(),
-    l = loanById(view.loanId),
-    s = compute(l);
+  const c = client(), l = loanById(view.loanId), s = compute(l);
+  const rows = ledgerRows(l);
   shell(
     `<div class="row" style="margin-bottom:12px"><h3 class="grow" style="margin:0">${t("ledger")} — ${esc(c.name)}</h3>
     <button class="alt" data-act="printLedger">${t("print")}</button><button class="alt" data-act="shareLedger">${t("share")}</button></div>
-    <div class="card scroll ledger-scroll"><table><thead><tr>${["date", "entry", "principal", "interest", "balance"].map((k) => `<th>${t(k)}</th>`).join("")}</tr></thead><tbody>
-    ${ledgerRows(l)
-      .map(
-        (
-          r,
-        ) => `<tr><td style="white-space:nowrap">${dmy(r.date)}</td><td style="min-width:180px">${esc(label(r))}
+    <div class="card scroll ledger-scroll"><table><thead><tr>${["date", "entry", "principal", "interest", "balance"].map(k => `<th>${t(k)}</th>`).join("")}</tr></thead><tbody>
+    ${rows.map((r, index) => `<tr><td style="white-space:nowrap"><button class="ghost" data-act="ledgerDetail" data-row="${index}">${dmy(r.date)} ⓘ</button></td><td style="min-width:180px">${esc(label(r))}
       ${r.type === "payment" ? `<br><button class="ghost danger" data-act="deletePayment" data-loan="${l.id}" data-pay="${r.id}">${t("delete")}</button>` : ""}</td>
-      <td>${money(r.principal)}</td><td>${money(r.interest)}</td><td><b>${money(r.balance)}</b></td></tr>`,
-      )
-      .join("")}</tbody></table></div>
-    <div class="row">${s.closed ? `<span class="badge ok">${t("closed")}</span>` : `<button data-act="pay" data-loan="${l.id}">${t("addPayment")}</button>`}
-      ${l.payments.length || l.items.some((i) => i.releasedOn) ? "" : `<button class="ghost danger" data-act="deleteLoan" data-loan="${l.id}">${t("delete")} ${t("loan")}</button>`}</div>`,
-    true,
+      <td>${money(r.principal)}</td><td>${money(r.interest)}</td><td><b>${money(r.balance)}</b></td></tr>`).join("")}</tbody></table></div>
+    <div class="row">${s.closed ? `<span class="badge ok">${t("closed")}</span>` : `<button data-act="pay" data-loan="${l.id}">${t("addPayment")}</button><button class="alt" data-act="advance" data-loan="${l.id}">+ ग्राहक को रकम दें</button>`}
+      ${l.payments.length || (l.transactions || []).length || l.items.some(i => i.releasedOn) ? "" : `<button class="ghost danger" data-act="deleteLoan" data-loan="${l.id}">${t("delete")} ${t("loan")}</button>`}</div>`,
+    true
   );
 }
 
@@ -646,102 +633,69 @@ function changePasswordDialog() {
 }
 
 function payDialog(l) {
-  const last = (l.payments || []).reduce(
-    (a, p) => (p.date > a ? p.date : a),
-    l.date
-  );
-
+  const all = [...(l.transactions || []), ...(l.payments || []).map(p => ({ ...p, type: "payment" }))];
+  const last = all.reduce((a, p) => p.date > a ? p.date : a, l.date);
   const d = dialog(
     `<h3>${t("addPayment")}</h3>
     ${field("date", t("date"), `required type="date" min="${last}" max="${today()}"`, today())}
-    <p>${t("dueOn")}: <b id="due"></b>
+    <p>इस तारीख तक कुल बकाया: <b id="due"></b>
     <button type="button" class="ghost" id="full">${t("fullPay")}</button></p>
-    ${field("amount", t("payAmount"), 'required type="number" min="0.01" step="0.01"')}
+    ${field("amount", t("payAmount"), 'required type="number" min="0.01" step="0.01')}
     ${field("note", t("note"), 'maxlength="80"')}`,
-    async (f) => {
-      if (f.date < last || f.date > today()) {
-        toast(t("badDate"));
-        return false;
-      }
-
+    async f => {
+      if (f.date < last || f.date > today()) { toast(t("badDate")); return false; }
       const amount = Number(f.amount);
-
-      if (!Number.isFinite(amount) || amount <= 0) {
-        toast(t("tooMuch"));
-        return false;
-      }
-
-      const pay = {
-        id: newId(),
-        date: f.date,
-        amount,
-        note: (f.note || "").trim(),
-      };
-
-      await api.updateLoan(l.id, (cur) => {
-        const oldPayments = cur.payments || [];
-
-        // भुगतान की तारीख तक आपकी पुरानी गणना
-        const calculated = compute(
-          { ...cur, payments: [...oldPayments, pay] },
-          pay.date
-        );
-
-        // इसी भुगतान की ब्याज और मूलधन में हिस्सेदारी
-        const paymentRows = calculated.rows.filter(
-          (r) => r.type === "payment" && r.id === pay.id
-        );
-
-        const paymentRow = paymentRows[paymentRows.length - 1];
-
-        if (!paymentRow) {
-          throw new Error("Payment calculation failed");
-        }
-
-        const savedPay = {
-          ...pay,
-          toInterest: paymentRow.toInterest,
-          toPrincipal: paymentRow.toPrincipal,
-        };
-
-        const next = {
-          ...cur,
-          payments: [...oldPayments, savedPay],
-        };
-
-        // आज तक की गणना से अधिक भुगतान की जाँच
-        if (compute(next, today()).excess > 0) {
-          throw Object.assign(new Error(), {
-            code: "tooMuch",
-          });
-        }
-
-        return next;
-      });
-
-      // Firebase में सेव होने के बाद स्थानीय डेटा अपडेट
-      const updated = await api.load();
-      clients = updated.clients;
-      loans = updated.loans;
-      render();
+      if (!Number.isFinite(amount) || amount <= 0) return false;
+      const tx = { id: newId(), date: f.date, type: "payment", amount, note: (f.note || "").trim() };
+      const next = { ...l, transactions: [...(l.transactions || []), tx] };
+      if (compute(next, f.date).excess > 0) { toast(t("tooMuch")); return false; }
+      await changeitemphoto(l.id, cur => ({ ...cur, transactions: [...(cur.transactions || []), tx] }));
     }
   );
-
-  const due = () =>
-    compute(l, $("[name=date]", d).value || today()).total;
-
-  const show = () => {
-    $("#due", d).textContent = money(due());
-  };
-
+  const due = () => compute(l, $("[name=date]", d).value || today()).total;
+  const show = () => { $("#due", d).textContent = money(due()); };
   $("[name=date]", d).oninput = show;
-
-  $("#full", d).onclick = () => {
-    $("[name=amount]", d).value = due().toFixed(2);
-  };
-
+  $("#full", d).onclick = () => { $("[name=amount]", d).value = due().toFixed(2); };
   show();
 }
+
+function advanceDialog(l) {
+  const all = [...(l.transactions || []), ...(l.payments || []).map(p => ({ ...p, type: "payment" }))];
+  const last = all.reduce((a, p) => p.date > a ? p.date : a, l.date);
+  dialog(`<h3>ग्राहक को अतिरिक्त रकम दें</h3>
+    ${field("date", t("date"), `required type="date" min="${last}" max="${today()}"`, today())}
+    ${field("amount", "दी गई अतिरिक्त रकम", 'required type="number" min="0.01" step="0.01"')}
+    ${field("note", t("note"), 'maxlength="80"')}`,
+    async f => {
+      if (f.date < last || f.date > today()) { toast(t("badDate")); return false; }
+      const amount = Number(f.amount);
+      if (!Number.isFinite(amount) || amount <= 0) return false;
+      const tx = { id: newId(), date: f.date, type: "advance", amount, note: (f.note || "").trim() };
+      await changeitemphoto(l.id, cur => ({ ...cur, transactions: [...(cur.transactions || []), tx] }));
+    });
+}
+
+function editLoanDialog(l) {
+  dialog(`<h3>पुराना लोन एडिट करें</h3>
+    ${field("khata", t("khata"), 'required maxlength="20"', l.khata)}
+    ${field("amount", t("amount"), 'required type="number" min="0.01" step="0.01"', l.amount)}
+    ${field("date", t("date"), `required type="date" max="${today()}"`, l.date)}
+    ${field("rate", t("rate"), 'required type="number" min="0" max="20" step="0.01"', l.rate)}
+    <p>ध्यान दें: मूल लोन की तारीख/रकम/ब्याज दर बदलने से पुरानी और आगे की गणना दोबारा होगी।</p>`,
+    async f => {
+      if (f.date > today()) { toast(t("badDate")); return false; }
+      const amount = Number(f.amount), rate = Number(f.rate);
+      if (!(amount > 0) || !Number.isFinite(rate) || rate < 0 || rate > 20) return false;
+      const earliestEntry = [...(l.transactions || []), ...(l.payments || [])]
+        .reduce((min, x) => x.date < min ? x.date : min, "9999-12-31");
+      if (f.date > earliestEntry) {
+        toast("लोन की तारीख किसी पुरानी एंट्री के बाद नहीं रख सकते। पहले पुरानी एंट्री ठीक करें।");
+        return false;
+      }
+      await changeitemphoto(l.id, cur => ({ ...cur, khata: f.khata.trim(), amount, date: f.date, rate }));
+    });
+}
+
 function addItemDialog(l) {
   dialog(
     `<h3>पुराने लोन में सामान जोड़ें</h3>
@@ -846,6 +800,12 @@ if (photo && photo.src) {
     newLoan: () => go("loanForm", view.id),
     ledger: () => go("ledger", view.id, loan),
     pay: () => payDialog(l),
+    advance: () => advanceDialog(l),
+    editLoan: () => editLoanDialog(l),
+    ledgerDetail: () => {
+      const rows = ledgerRows(loanById(view.loanId));
+      ledgerDetailDialog(loanById(view.loanId), rows[Number(b.dataset.row)]);
+    },
     release: () => releaseDialog(l, item),
     unrelease: () =>
       confirm(t("undo") + "?") &&
@@ -867,15 +827,10 @@ if (photo && photo.src) {
       console.log("FIREBASE PAYMENTS:", cur.payments);
       console.log("MATCHING ID:", pay);
 
-      const remaining = (cur.payments || []).filter(
-        (p) => String(p.id) !== String(pay)
-      );
-
-      console.log("REMAINING PAYMENTS:", remaining);
-
       return {
         ...cur,
-        payments: remaining,
+        payments: (cur.payments || []).filter(p => String(p.id) !== String(pay)),
+        transactions: (cur.transactions || []).filter(p => String(p.id) !== String(pay)),
       };
     });
   });
