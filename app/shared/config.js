@@ -1,6 +1,6 @@
 // Firebase configuration
 // Existing Firebase project: girvi-app-e7b9e
-
+//  apiKey: "AIzaSyD8g7r6x1k5z9y0v1w2x3y4z5a6b7c8d9e",
 export const firebaseConfig = {
   apiKey: "AIzaSyBtRAaVwwqcouUFeiPdEvb1ynlzrsIBEQo",
   authDomain: "girvi-app-e7b9e.firebaseapp.com",

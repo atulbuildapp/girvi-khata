@@ -15,6 +15,7 @@ import { getFirestore, doc, getDoc, getDocs, collection, runTransaction, writeBa
   from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js';
 import { firebaseConfig } from './config.js';
 import { AppError, cleanLoginId, khataKey, newId } from './util.js';
+import { compute, today } from './calc.js';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -24,6 +25,108 @@ let shopId = null;
 const read = async (...p) => { const s = await getDoc(doc(db, ...p)); return s.exists() ? s.data() : null; };
 const list = async (...p) => (await getDocs(collection(db, ...p))).docs.map(d => ({ id: d.id, ...d.data() }));
 const sh = (...p) => ['shops', shopId, ...p];
+
+// लोन का मूलधन इतिहास तैयार करना
+function makePrincipalHistory(loanId, loan) {
+  const result = compute(loan, today());
+
+  return result.rows
+    .filter(r =>
+      ['loan', 'payment', 'advance', 'compound'].includes(r.type)
+    )
+    .map((r, index) => {
+      const eventKey =
+        r.type === 'loan'
+          ? 'loan'
+          : r.type === 'compound'
+            ? `compound_${r.date}`
+            : `${r.type}_${r.id || `${r.date}_${index}`}`;
+
+      return {
+        id: `${loanId}__${eventKey}`,
+        loanId,
+        date: r.date,
+        type: r.type,
+        oldPrincipal: Number(r.oldPrincipal ?? 0),
+        accruedInterest: Number(r.accruedInterest ?? r.amount ?? 0),
+        amount: Number(r.amount ?? 0),
+        newPrincipal: Number(
+          r.newPrincipal ?? r.principal ?? 0
+        ),
+        periodStart: r.periodStart || r.anchor || loan.date,
+        periodEnd: r.periodEnd || null,
+        transactionId: r.id || null,
+        updatedAt: serverTimestamp()
+      };
+    });
+}
+
+// किसी एक लोन का इतिहास Firebase में मिलान करके सेव करना
+async function syncPrincipalHistory(loanId, loan) {
+  const historyRef = collection(db, ...sh('principal_history'));
+  const snapshot = await getDocs(historyRef);
+
+  const oldDocs = snapshot.docs.filter(
+    item => item.data().loanId === loanId
+  );
+
+  const records = makePrincipalHistory(loanId, loan);
+  const expectedIds = new Set(records.map(r => r.id));
+
+  const operations = [];
+
+  for (const record of records) {
+    const { id, ...data } = record;
+    operations.push({
+      type: 'set',
+      ref: doc(db, ...sh('principal_history', id)),
+      data
+    });
+  }
+
+  for (const item of oldDocs) {
+    if (!expectedIds.has(item.id)) {
+      operations.push({
+        type: 'delete',
+        ref: item.ref
+      });
+    }
+  }
+
+  for (let i = 0; i < operations.length; i += 450) {
+    const batch = writeBatch(db);
+
+    operations.slice(i, i + 450).forEach(op => {
+      if (op.type === 'set') {
+        batch.set(op.ref, op.data);
+      } else {
+        batch.delete(op.ref);
+      }
+    });
+
+    await batch.commit();
+  }
+}
+
+// लोन का पूरा इतिहास हटाना
+async function deletePrincipalHistory(loanId) {
+  const ref = collection(db, ...sh('principal_history'));
+  const snapshot = await getDocs(ref);
+
+  const matches = snapshot.docs.filter(
+    item => item.data().loanId === loanId
+  );
+
+  for (let i = 0; i < matches.length; i += 450) {
+    const batch = writeBatch(db);
+
+    matches.slice(i, i + 450).forEach(item => {
+      batch.delete(item.ref);
+    });
+
+    await batch.commit();
+  }
+}
 
 // किसी दुकान के collection के सभी documents हटाना
 async function deleteShopCollection(shopId, collectionName) {
@@ -70,7 +173,24 @@ export default {
   async login(loginId, password) {
     const l = await read('logins', cleanLoginId(loginId));
     if (!l) throw new AppError('badLogin');
-    await signInWithEmailAndPassword(auth, l.email, password).catch(() => { throw new AppError('badLogin'); });
+   await signInWithEmailAndPassword(auth, l.email, password)
+  .catch(error => {
+    console.error('FIREBASE AUTH ERROR:', error.code, error.message);
+
+    const wrongPasswordCodes = [
+      'auth/invalid-credential',
+      'auth/wrong-password',
+      'auth/user-not-found',
+      'auth/invalid-email'
+    ];
+
+    if (wrongPasswordCodes.includes(error.code)) {
+      throw new AppError('badLogin');
+    }
+
+    // Internet या अन्य Firebase समस्या को असली error के साथ आगे भेजें।
+    throw error;
+  });
     const session = await this.restore();
     if (!session) throw new AppError('blocked');
     return session;
@@ -90,17 +210,26 @@ export default {
   );
 
   await reauthenticateWithCredential(user, credential)
-    .catch(() => {
-      throw new AppError('badLogin');
-    });
+    .catch(error => {
+  console.error('LOGIN ERROR:', error.code, error.message);
+  throw error;
+});
 
   await updatePassword(user, newPassword);
 },
 
-  async load() {
-    const [clients, loans] = await Promise.all([list(...sh('clients')), list(...sh('loans'))]);
-    return { clients, loans };
-  },
+ async load() {
+  const [clients, loans] = await Promise.all([
+    list(...sh("clients")),
+    list(...sh("loans"))
+  ]);
+
+  for (const loan of loans) {
+    await syncPrincipalHistory(loan.id, loan);
+  }
+
+  return { clients, loans };
+},
   getPhotos: id => read(...sh('photos', id)),
   async addClient(data, photos) {
     const id = newId(), k = doc(db, ...sh('khata', khataKey(data.khata)));
@@ -125,22 +254,42 @@ export default {
     b.delete(doc(db, ...sh('khata', khataKey(c.khata))));
     await b.commit();
   },
-  async addLoan(data) {
-    const id = newId(), b = writeBatch(db);
-    b.set(doc(db, ...sh('loans', id)), data);
-    await b.commit();
-    return { id, ...data };
-  },
-  async updateLoan(id, change) {
-    const ref = doc(db, ...sh('loans', id));
-    return runTransaction(db, async tx => {
-      const snap = await tx.get(ref);
-      const next = change(snap.data());
-      tx.set(ref, next);
-      return { id, ...next };
-    });
-  },
-  async deleteLoan(id) { const b = writeBatch(db); b.delete(doc(db, ...sh('loans', id))); await b.commit(); },
+ async addLoan(data) {
+  const id = newId();
+
+  await runTransaction(db, async tx => {
+    tx.set(doc(db, ...sh('loans', id)), data);
+  });
+
+  await syncPrincipalHistory(id, data);
+
+  return { id, ...data };
+},
+ async updateLoan(id, change) {
+  const ref = doc(db, ...sh("loans", id));
+
+  const updated = await runTransaction(db, async tx => {
+    const snap = await tx.get(ref);
+
+    if (!snap.exists()) {
+      throw new AppError("invalidData");
+    }
+
+    const next = change(snap.data());
+
+    tx.set(ref, next);
+
+    return { id, ...next };
+  });
+
+  await syncPrincipalHistory(id, updated);
+
+  return updated;
+},
+async deleteLoan(id) {
+  await deletePrincipalHistory(id);
+  await deleteDoc(doc(db, ...sh('loans', id)));
+},
 
   // ---------- developer app ----------
   async devRestore() {
@@ -152,7 +301,11 @@ export default {
     return { email: u.email };
   },
   async devLogin(email, password) {
-    await signInWithEmailAndPassword(auth, email, password).catch(() => { throw new AppError('badLogin'); });
+    await signInWithEmailAndPassword(auth, l.email, password)
+  .catch(error => {
+    console.error('Firebase Login Error:', error.code, error.message);
+    throw new AppError('badLogin');
+  });
     const s = await this.devRestore();
     if (!s) throw new AppError('notAdmin');
     return s;
@@ -191,7 +344,13 @@ export default {
     throw new AppError('invalidData');
   }
 
-  const collections = ['clients', 'loans', 'photos', 'khata'];
+  const collections = [
+  "clients",
+  "loans",
+  "photos",
+  "khata",
+  "principal_history"
+];
 
   for (const name of collections) {
     const snapshot = await getDocs(

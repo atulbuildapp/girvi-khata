@@ -13,12 +13,81 @@ input,select,textarea{display:block;width:100%;font:inherit;padding:10px 12px;ma
 :focus-visible{outline:3px solid var(--gold);outline-offset:1px}
 label{display:block;margin:10px 0;font-size:14px;font-weight:600;color:var(--mute)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-wrap:anywhere}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
-.stat{border-radius:14px;padding:14px;color:#fff;background:var(--maroon)}
-.stat:nth-child(2){background:var(--teal)}
-.stat:nth-child(3){background:#a86a08}
-.stat small{display:block;opacity:.9}
-.stat b{font-size:24px}
+/* ===== Girvi Khata Dashboard Design ===== */
+/* ===== Dashboard: 2 Cards Per Row ===== */
+
+.stats {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  margin-bottom: 16px;
+}
+
+.stats > .stat,
+.stats > button.stat {
+  grid-column: span 1 !important;
+  width: 100%;
+  min-width: 0;
+  min-height: 105px;
+  margin: 0;
+  padding: 14px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  text-align: left;
+  color: white;
+  background: var(--maroon);
+  box-shadow: 0 3px 10px #00000012;
+}
+
+.stats > .stat:nth-child(2) {
+  background: var(--teal);
+}
+
+.stats > .stat:nth-child(3) {
+  background: #a86a08;
+}
+
+.stats > button.stat {
+  align-items: center;
+  text-align: center;
+  background: var(--maroon);
+}
+
+.stats > button.stat:last-child {
+  background: #963653;
+}
+
+.stats .stat small {
+  display: block;
+  font-size: 14px;
+  color: white;
+}
+
+.stats .stat b {
+  font-size: 21px;
+  color: white;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 9px !important;
+  }
+
+  .stats > .stat,
+  .stats > button.stat {
+    min-height: 95px;
+    padding: 10px;
+  }
+
+  .stats .stat b {
+    font-size: 17px;
+  }
+}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .row.end{justify-content:flex-end;margin-top:12px}
 .grow{flex:1;min-width:0}
@@ -264,5 +333,161 @@ header.top h1 {
     overflow: visible;
     text-overflow: clip;
     overflow-wrap: anywhere;
+  }
+}
+/* ===== Ledger mobile overlap fix ===== */
+.ledger-scroll {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto !important;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+.ledger-scroll table {
+  width: 780px !important;
+  min-width: 780px !important;
+  table-layout: fixed !important;
+  border-collapse: collapse;
+}
+
+.ledger-scroll th:first-child,
+.ledger-scroll td:first-child {
+  width: 125px !important;
+  min-width: 125px;
+  white-space: nowrap !important;
+}
+
+.ledger-scroll th:nth-child(2),
+.ledger-scroll td:nth-child(2) {
+  width: 285px !important;
+  min-width: 285px;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
+.ledger-scroll th:nth-child(n+3),
+.ledger-scroll td:nth-child(n+3) {
+  width: 123px !important;
+  min-width: 123px;
+  text-align: right;
+  white-space: nowrap !important;
+}
+
+/* तारीख और जानकारी वाला बटन */
+.ledger-scroll td:first-child button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 112px;
+  max-width: 112px;
+  padding: 6px 5px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* ===== Popup responsive fix ===== */
+dialog {
+  width: min(560px, calc(100vw - 24px)) !important;
+  max-width: calc(100vw - 24px);
+  max-height: 85vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 18px;
+  box-sizing: border-box;
+}
+
+dialog p {
+  overflow-wrap: anywhere;
+  word-break: normal;
+  margin: 10px 0;
+}
+
+dialog h3 {
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+@media (max-width: 600px) {
+  dialog {
+    padding: 14px;
+    border-radius: 12px;
+  }
+
+  .ledger-scroll {
+    margin-left: 0;
+    margin-right: 0;
+  }
+}
+/* ===== Dashboard: Different Colors & Center Text ===== */
+
+.stats > .stat,
+.stats > button.stat {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: center !important;
+  align-items: center !important;
+  text-align: center !important;
+  color: #fff !important;
+  min-height: 110px;
+  padding: 14px;
+}
+
+.stats > .stat small,
+.stats > button.stat small {
+  color: #fff !important;
+  font-size: 16px;
+  font-weight: 600;
+  opacity: 1;
+  text-align: center;
+}
+
+.stats > .stat b,
+.stats > button.stat b {
+  color: #fff !important;
+  font-size: 22px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* हर बॉक्स का अलग रंग */
+.stats > .stat:nth-child(1) {
+  background: #7a1f3d !important;
+}
+
+.stats > .stat:nth-child(2) {
+  background: #087f8c !important;
+}
+
+.stats > .stat:nth-child(3) {
+  background: #b66b08 !important;
+}
+
+.stats > button.stat:nth-child(4) {
+  background: #315da8 !important;
+}
+
+.stats > button.stat:nth-child(5) {
+  background: #16804a !important;
+}
+
+/* Mobile */
+@media (max-width: 600px) {
+  .stats > .stat,
+  .stats > button.stat {
+    min-height: 100px;
+    padding: 10px;
+  }
+
+  .stats > .stat small,
+  .stats > button.stat small {
+    font-size: 13px;
+  }
+
+  .stats > .stat b,
+  .stats > button.stat b {
+    font-size: 18px;
   }
 }
