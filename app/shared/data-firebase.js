@@ -300,16 +300,17 @@ async deleteLoan(id) {
     if (!ok) { await signOut(auth); return null; }
     return { email: u.email };
   },
-  async devLogin(email, password) {
-    await signInWithEmailAndPassword(auth, l.email, password)
-  .catch(error => {
-    console.error('Firebase Login Error:', error.code, error.message);
-    throw new AppError('badLogin');
-  });
-    const s = await this.devRestore();
-    if (!s) throw new AppError('notAdmin');
-    return s;
-  },
+ async devLogin(email, password) {
+  await signInWithEmailAndPassword(auth, email, password)
+    .catch(error => {
+      console.error('Firebase Login Error:', error.code, error.message);
+      throw new AppError('badLogin');
+    });
+
+  const s = await this.devRestore();
+  if (!s) throw new AppError('notAdmin');
+  return s;
+},
   listShops: () => list('shops'),
   async createShop(loginId, shopName, password) {
     if (await read('logins', loginId)) throw new AppError('idUsed');
@@ -333,6 +334,51 @@ async deleteLoan(id) {
     b.update(doc(db, 'shops', shop.id), { uid });
     await b.commit();
   },
+  async updateShop(shop, shopName, newLoginId) {
+  const loginId = cleanLoginId(newLoginId);
+  const name = shopName.trim();
+
+  if (!name || !validLoginId(loginId)) {
+    throw new AppError('invalidData');
+  }
+
+  await runTransaction(db, async tx => {
+    const shopRef = doc(db, 'shops', shop.id);
+    const userRef = doc(db, 'users', shop.uid);
+    const oldLoginRef = doc(db, 'logins', shop.loginId);
+    const newLoginRef = doc(db, 'logins', loginId);
+
+    const shopSnap = await tx.get(shopRef);
+    const userSnap = await tx.get(userRef);
+    const oldLoginSnap = await tx.get(oldLoginRef);
+
+    if (!shopSnap.exists() || !userSnap.exists() || !oldLoginSnap.exists()) {
+      throw new AppError('invalidData');
+    }
+
+    if (loginId !== shop.loginId) {
+      const newLoginSnap = await tx.get(newLoginRef);
+
+      if (newLoginSnap.exists()) {
+        throw new AppError('idUsed');
+      }
+
+      tx.set(newLoginRef, oldLoginSnap.data());
+      tx.delete(oldLoginRef);
+    }
+
+    tx.update(shopRef, {
+      shopName: name,
+      loginId
+    });
+
+    tx.update(userRef, {
+      loginId
+    });
+  });
+
+  return true;
+},
   async setActive(shop, active) {
     const b = writeBatch(db);
     b.update(doc(db, 'users', shop.uid), { active });

@@ -102,6 +102,9 @@ function render() {
           <button class="alt" data-act="reset" data-id="${esc(s.id)}">
             ${t('reset')}
           </button>
+          <button class="alt" data-act="edit" data-id="${esc(s.id)}">
+          Edit
+          </button>
 
           <button class="ghost" data-act="toggle" data-id="${esc(s.id)}">
             ${t(s.active ? 'block' : 'unblock')}
@@ -169,18 +172,25 @@ root.addEventListener('click', e => {
       }
     ),
 
-    delete: () => dialog(
-  'दुकान डिलीट करें?',
-  `क्या आप ${s.shopName} और उसका पूरा डेटा स्थायी रूप से हटाना चाहते हैं?`,
+   delete: () => dialog(
+  `<h3>दुकान डिलीट करें?</h3>
+   <p>क्या आप <b>${esc(s.shopName)}</b> और उसका पूरा डेटा स्थायी रूप से हटाना चाहते हैं?</p>`,
   async () => {
-    await busy(b, async () => {
-      await api.deleteShop(s);
-      toast('दुकान डिलीट हो गई');
-      await refresh();
-    });
+    await api.deleteShop(s);
+    toast('दुकान डिलीट हो गई');
+    await refresh();
   }
 ),
-
+ edit: () => dialog(
+  `<h3>दुकान Edit करें</h3>
+   ${field('shopName', 'दुकान का नाम', 'required maxlength="60"', s.shopName)}
+   ${field('loginId', 'Login ID', 'required autocapitalize="none"', s.loginId)}`,
+  async f => {
+    await api.updateShop(s, f.shopName, f.loginId);
+    toast('दुकान अपडेट हो गई');
+    await refresh();
+  }
+),
     toggle: () => busy(b, async () => {
       await api.setActive(s, !s.active);
       await refresh();
