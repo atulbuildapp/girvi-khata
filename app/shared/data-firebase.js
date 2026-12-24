@@ -11,16 +11,51 @@ import {
   reauthenticateWithCredential,
   updatePassword,
 } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js';
-import { getFirestore, doc, getDoc, getDocs, collection, runTransaction, writeBatch, serverTimestamp,deleteDoc }
+import { getFirestore, doc, getDoc, getDocs, collection, runTransaction, writeBatch, serverTimestamp, deleteDoc, updateDoc }
   from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js';
 import { firebaseConfig } from './config.js';
-import { AppError, cleanLoginId, khataKey, newId } from './util.js';
+import { AppError, cleanLoginId, validLoginId, khataKey, newId } from './util.js';
 import { compute, today } from './calc.js';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 let shopId = null;
+
+let heartbeatTimer = null;
+
+async function updateShopActivity() {
+  if (!shopId || document.visibilityState !== 'visible') return;
+
+  await updateDoc(doc(db, 'shops', shopId), {
+    lastSeenAt: serverTimestamp()
+  });
+}
+
+function stopShopHeartbeat() {
+  clearInterval(heartbeatTimer);
+  heartbeatTimer = null;
+}
+
+function startShopHeartbeat() {
+  stopShopHeartbeat();
+
+  if (!shopId || document.visibilityState !== 'visible') return;
+
+  updateShopActivity().catch(console.error);
+
+  heartbeatTimer = setInterval(() => {
+    updateShopActivity().catch(console.error);
+  }, 600000);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    startShopHeartbeat();
+  } else {
+    stopShopHeartbeat();
+  }
+});
 
 const read = async (...p) => { const s = await getDoc(doc(db, ...p)); return s.exists() ? s.data() : null; };
 const list = async (...p) => (await getDocs(collection(db, ...p))).docs.map(d => ({ id: d.id, ...d.data() }));
@@ -167,6 +202,7 @@ export default {
     const u = await read('users', auth.currentUser.uid);
     if (!u || !u.active) { await signOut(auth); return null; }
     shopId = u.shopId;
+    startShopHeartbeat();
     const s = await read('shops', shopId);
     return { shopId, loginId: u.loginId, shopName: s?.shopName || u.loginId };
   },
@@ -195,7 +231,18 @@ export default {
     if (!session) throw new AppError('blocked');
     return session;
   },
-  logout: () => signOut(auth),
+logout: async () => {
+  stopShopHeartbeat();
+
+  if (shopId) {
+    await updateDoc(doc(db, 'shops', shopId), {
+      lastSeenAt: serverTimestamp()
+    }).catch(console.error);
+  }
+
+  shopId = null;
+  await signOut(auth);
+},
 
   async changePassword(currentPassword, newPassword) {
   const user = auth.currentUser;

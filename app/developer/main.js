@@ -31,6 +31,14 @@ function enablePasswordToggle() {
   });
 }
 
+function isShopOnline(shop) {
+  const lastSeen = shop.lastSeenAt?.toMillis?.();
+
+  if (!lastSeen) return false;
+
+  return Date.now() - lastSeen <= 12 * 60 * 1000;
+}
+
 function render() {
   if (!session) {
     root.innerHTML = `
@@ -94,11 +102,16 @@ function render() {
           <div class="grow">
             <b>${esc(s.shopName)}</b><br>
             ID: ${esc(s.loginId)}
-            <span class="badge ${s.active ? 'ok' : 'no'}">
-              ${t(s.active ? 'active' : 'inactive')}
-            </span>
-          </div>
+           <span class="badge ${s.active ? 'ok' : 'no'}">
+  ${t(s.active ? 'active' : 'inactive')}
+</span>
 
+
+
+<span class="badge ${isShopOnline(s) ? 'ok' : 'no'}">
+  ${isShopOnline(s) ? '🟢 Online' : '⚫ Offline'}
+</span>
+</div>
           <button class="alt" data-act="reset" data-id="${esc(s.id)}">
             ${t('reset')}
           </button>
@@ -143,6 +156,12 @@ async function refresh() {
   );
   render();
 }
+setInterval(() => {
+  if (session && document.visibilityState === 'visible') {
+    refresh().catch(fail);
+  }
+}, 60000);
+
 
 root.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
